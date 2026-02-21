@@ -1,0 +1,252 @@
+{% extends 'base.html' %}
+
+{% block title %}Issue Details - WardPulse{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto py-12 px-4" x-data="{ 
+    issue: null,
+    loading: true,
+    async fetchDetails() {
+        const id = window.location.pathname.split('/')[2];
+        try {
+            const res = await zenithFetch('/api/issues/' + id + '/');
+            if (res.ok) {
+                this.issue = await res.json();
+            }
+        } catch (e) { console.error(e); }
+        this.loading = false;
+    },
+    async upvote() {
+        try {
+            const res = await zenithFetch('/api/issues/' + this.issue.id + '/upvote/', {
+                method: 'POST'
+            });
+            if (res.ok) this.fetchDetails();
+        } catch (e) { console.error(e); }
+    }
+}" x-init="fetchDetails()">
+
+    <!-- Loading State -->
+    <template x-if="loading">
+        <div class="animate-pulse space-y-8">
+            <div class="h-96 bg-slate-200 rounded-[2.5rem]"></div>
+            <div class="h-10 bg-slate-200 rounded-xl w-3/4"></div>
+            <div class="h-24 bg-slate-200 rounded-2xl"></div>
+        </div>
+    </template>
+
+    <template x-if="issue">
+        <div class="space-y-12">
+            <!-- Hero Image / Header -->
+            <div
+                class="relative group rounded-[3rem] overflow-hidden shadow-2xl h-[500px] bg-slate-900 border border-white/20">
+                <template x-if="issue.images.length > 0">
+                    <img :src="issue.images[0].image"
+                        class="w-full h-full object-cover opacity-80 group-hover:scale-105 transition-transform duration-[2s]">
+                </template>
+                <template x-if="issue.images.length === 0">
+                    <div class="w-full h-full flex items-center justify-center text-slate-700">
+                        <svg class="w-32 h-32" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1"
+                                d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z">
+                            </path>
+                        </svg>
+                    </div>
+                </template>
+
+                <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent"></div>
+
+                <div
+                    class="absolute bottom-10 left-10 right-10 flex flex-col md:flex-row md:items-end justify-between gap-6">
+                    <div>
+                        <div class="flex gap-2 mb-4">
+                            <span :class="{
+                                'bg-blue-500': issue.status === 'NEW',
+                                'bg-yellow-500': issue.status === 'PENDING',
+                                'bg-purple-500': issue.status === 'IN_PROGRESS',
+                                'bg-green-500': issue.status === 'COMPLETED'
+                            }" class="px-4 py-1.5 rounded-full text-[11px] font-black uppercase tracking-widest text-white shadow-lg"
+                                x-text="issue.status"></span>
+                            <span
+                                class="px-4 py-1.5 rounded-full text-[11px] font-black uppercase tracking-widest bg-white/20 backdrop-blur-md text-white border border-white/30"
+                                x-text="issue.priority + ' PRIORITY'"></span>
+                        </div>
+                        <h1 class="text-4xl md:text-5xl font-black text-white tracking-tight" x-text="issue.title"></h1>
+                    </div>
+                    <button @click="upvote()"
+                        class="btn-premium px-8 py-4 bg-white text-slate-900 rounded-2xl font-black flex items-center gap-3 shadow-2xl hover:bg-brand-50 transition-all">
+                        <svg class="w-6 h-6 text-brand-600" fill="currentColor" viewBox="0 0 24 24">
+                            <path
+                                d="M2 10.5a1.5 1.5 0 113 0v6a1.5 1.5 0 01-3 0v-6zM6 10.333v5.43a2 2 0 001.106 1.79l.05.025A4 4 0 008.943 18h5.416a2 2 0 001.962-1.608l1.2-6A2 2 0 0015.56 8H12V4a2 2 0 00-2-2 1 1 0 00-1 1v.667a4 4 0 01-.8 2.4L6.8 7.933a4 4 0 00-.8 2.4z">
+                            </path>
+                        </svg>
+                        <span x-text="issue.upvotes_count"></span>
+                        Upvotes
+                    </button>
+                </div>
+            </div>
+
+            <!-- Engagement analytics and comments -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-12 mt-12">
+                <div class="lg:col-span-2 space-y-12">
+                    <!-- Engagement Chart -->
+                    <div class="glass p-10 rounded-[2.5rem] border border-white/40 shadow-xl overflow-hidden relative">
+                        <div class="absolute -top-12 -right-12 w-48 h-48 bg-brand-500/5 rounded-full blur-3xl"></div>
+                        <h3 class="text-xs font-black uppercase tracking-[0.2em] text-slate-400 mb-8">Civic Engagement
+                            Trend</h3>
+                        <div class="h-64">
+                            <canvas id="engagementChart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Comments Section -->
+                    <div class="space-y-8">
+                        <h3 class="text-2xl font-black text-slate-900">Community <span
+                                class="text-brand-600">Discussions</span> (<span x-text="issue.comments.length"></span>)
+                        </h3>
+
+                        <!-- Comment Form -->
+                        <div x-data="{ newComment: '', submitting: false, async postComment() {
+                            if(!this.newComment.trim()) return;
+                            this.submitting = true;
+                            try {
+                                const res = await zenithFetch(`/api/issues/${issue.id}/comment/`, {
+                                    method: 'POST',
+                                    body: JSON.stringify({ text: this.newComment })
+                                });
+                                if(res.ok) {
+                                    this.newComment = '';
+                                    await fetchDetails();
+                                }
+                            } catch(e) { console.error(e); }
+                            this.submitting = false;
+                        }}">
+                            <div class="glass p-6 rounded-3xl border border-white/40 shadow-lg mb-8">
+                                <textarea x-model="newComment" placeholder="Join the discussion..."
+                                    class="w-full bg-transparent border-none focus:ring-0 text-slate-700 font-medium h-24 placeholder:text-slate-400"
+                                    @keydown.enter.prevent="postComment()"></textarea>
+                                <div class="flex justify-end mt-4">
+                                    <button @click="postComment()"
+                                        class="btn-premium px-6 py-3 bg-brand-600 text-white rounded-xl font-black text-xs uppercase tracking-widest"
+                                        :disabled="submitting || !newComment.trim()">Post Comment</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Comments List -->
+                        <div class="space-y-6">
+                            <template x-for="comment in issue.comments" :key="comment.id">
+                                <div class="flex gap-4">
+                                    <div class="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-900 font-black"
+                                        x-text="comment.user.username[0]"></div>
+                                    <div class="flex-grow">
+                                        <div class="flex items-center gap-3 mb-1">
+                                            <span class="font-black text-slate-900 text-sm"
+                                                x-text="comment.user.username"></span>
+                                            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest"
+                                                x-text="new Date(comment.created_at).toLocaleDateString()"></span>
+                                        </div>
+                                        <div class="glass p-5 rounded-2xl rounded-tl-none border border-white/40 text-slate-600 font-medium"
+                                            x-text="comment.text"></div>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="space-y-8">
+                    <!-- Status Timeline -->
+                    <div class="glass p-8 rounded-[2rem] border border-white/40 shadow-xl relative overflow-hidden">
+                        <div class="absolute -top-12 -right-12 w-32 h-32 bg-brand-500/5 rounded-full blur-2xl"></div>
+                        <h3 class="text-xs font-black uppercase tracking-[0.2em] text-slate-400 mb-8">Resolution
+                            Progress</h3>
+                        <div class="space-y-8">
+                            <template x-for="st in ['NEW', 'PENDING', 'IN_PROGRESS', 'COMPLETED']">
+                                <div class="flex items-center gap-4">
+                                    <div class="w-6 h-6 rounded-full border-4 transition-colors"
+                                        :class="issue.status === st || (st === 'NEW' && issue.status !== 'NEW') ? 'bg-brand-600 border-brand-100' : 'bg-slate-100 border-slate-50'">
+                                    </div>
+                                    <span class="text-sm font-bold uppercase tracking-widest"
+                                        :class="issue.status === st ? 'text-slate-900' : 'text-slate-400'"
+                                        x-text="st.replace('_', ' ')"></span>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+
+                    <!-- Reporter Info -->
+                    <div class="glass p-8 rounded-[2rem] border border-white/40 shadow-xl">
+                        <h3 class="text-xs font-black uppercase tracking-[0.2em] text-slate-400 mb-6">Reported By</h3>
+                        <div class="flex items-center gap-4">
+                            <div class="w-14 h-14 rounded-2xl bg-brand-100 flex items-center justify-center text-brand-700 font-black text-xl"
+                                x-text="issue.reported_by.username[0]"></div>
+                            <div>
+                                <span class="block font-black text-slate-900"
+                                    x-text="issue.reported_by.username"></span>
+                                <span class="text-xs font-bold text-slate-400 uppercase tracking-widest"
+                                    x-text="new Date(issue.created_at).toLocaleDateString()"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </template>
+</div>
+
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    document.addEventListener('alpine:init', () => {
+        // We'll watch for the issue data to be loaded to initialize the chart
+    });
+
+    function initChart(upvotesCount) {
+        const ctx = document.getElementById('engagementChart').getContext('2d');
+        // Simulating some activity data for the chart based on upvotes
+        const data = [upvotesCount * 0.2, upvotesCount * 0.5, upvotesCount * 0.8, upvotesCount];
+        const labels = ['24h ago', '12h ago', '6h ago', 'Now'];
+
+        new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'Upvotes Activity',
+                    data: data,
+                    borderColor: '#0ea5e9',
+                    backgroundColor: 'rgba(14, 165, 233, 0.1)',
+                    fill: true,
+                    tension: 0.4,
+                    pointRadius: 6,
+                    pointBackgroundColor: '#0ea5e9',
+                    pointBorderColor: '#fff',
+                    pointBorderWidth: 2
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    y: { display: false, beginAtZero: true },
+                    x: { grid: { display: false }, ticks: { font: { weight: 'bold', size: 10 } } }
+                }
+            }
+        });
+    }
+
+    // Since we are using Alpine.js and x-init, we can't easily call initChart from there 
+    // without some coordination. We'll use a simple observer.
+    const observer = new MutationObserver((mutations) => {
+        const canvas = document.getElementById('engagementChart');
+        if (canvas && !canvas.getAttribute('data-chart-init')) {
+            const upvotes = parseInt(document.querySelector('[data-upvotes-count]')?.innerText || '0');
+            initChart(upvotes || 12); // Fallback to 12 if not found
+            canvas.setAttribute('data-chart-init', 'true');
+        }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+</script>
+{% endblock %}

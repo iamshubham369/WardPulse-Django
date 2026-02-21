@@ -1,0 +1,240 @@
+{% extends 'base.html' %}
+
+{% block title %}Project Details - WardPulse{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto py-10 px-4" x-data="{ 
+    project: null,
+    loading: true,
+    async fetchProject() {
+        const id = window.location.pathname.split('/')[2];
+        try {
+            const res = await zenithFetch(`/api/projects/items/${id}/`);
+            if (res.ok) {
+                this.project = await res.json();
+            }
+        } catch (e) { console.error(e); }
+        this.loading = false;
+    },
+    async upvote() {
+        try {
+            const res = await zenithFetch(`/api/projects/items/${this.project.id}/upvote/`, {
+                method: 'POST'
+            });
+            if (res.ok) this.fetchProject();
+        } catch (e) { console.error(e); }
+    }
+}" x-init="fetchProject()">
+
+    <template x-if="loading">
+        <div class="h-screen flex items-center justify-center">
+            <div class="w-12 h-12 border-4 border-brand-200 border-t-brand-600 rounded-full animate-spin"></div>
+        </div>
+    </template>
+
+    <template x-if="project">
+        <div>
+            <!-- Breadcrumbs & Status -->
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
+                <div class="flex items-center gap-2 text-sm font-bold text-slate-400 uppercase tracking-widest">
+                    <a href="/projects/" class="hover:text-brand-600">Projects</a>
+                    <span>/</span>
+                    <span class="text-slate-900" x-text="project.category"></span>
+                </div>
+                <div class="flex items-center gap-4">
+                    <button @click="upvote()"
+                        class="px-6 py-2 bg-white border border-slate-200 rounded-xl font-black text-xs uppercase tracking-widest flex items-center gap-2 hover:bg-slate-50 transition-all"
+                        :class="project.has_upvoted ? 'text-brand-600 border-brand-200' : 'text-slate-600'">
+                        <svg class="w-4 h-4" :fill="project.has_upvoted ? 'currentColor' : 'none'" stroke="currentColor"
+                            viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M14 10h4.757c1.277 0 2.012 1.437 1.21 2.435L12.316 21H7V10l7-7v7z"></path>
+                        </svg>
+                        <span x-text="project.upvotes_count"></span>
+                    </button>
+                    <div :class="{
+                        'bg-blue-500': project.status === 'PLANNED',
+                        'bg-brand-600': project.status === 'ONGOING',
+                        'bg-yellow-500': project.status === 'ON_HOLD',
+                        'bg-green-500': project.status === 'COMPLETED'
+                    }" class="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest text-white"
+                        x-text="project.status"></div>
+                </div>
+            </div>
+
+            <h1 class="text-5xl font-black text-slate-900 mb-6 tracking-tight leading-tight" x-text="project.title">
+            </h1>
+            <p class="text-xl text-slate-500 font-medium mb-12 max-w-3xl leading-relaxed" x-text="project.description">
+            </p>
+
+            <!-- Stats Bar -->
+            <!-- ... (Keeping existing stats bar) ... -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-8 mb-16">
+                <div class="glass p-10 rounded-[2.5rem] border border-white/40 shadow-2xl relative overflow-hidden">
+                    <div class="absolute top-0 right-0 w-32 h-32 bg-brand-500/5 rounded-full blur-2xl"></div>
+                    <div class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Total Budget</div>
+                    <div class="text-4xl font-black text-slate-900"
+                        x-text="'₹' + (project.total_budget/100000).toFixed(2) + ' Lakhs'"></div>
+                    <div class="mt-4 flex items-center justify-between text-xs font-bold text-slate-400">
+                        <span>Spent: ₹<span x-text="(project.spent_amount/100000).toFixed(2)"></span> L</span>
+                        <span
+                            x-text="Math.round((project.spent_amount/project.total_budget)*100) + '% utilized'"></span>
+                    </div>
+                </div>
+
+                <div class="glass p-10 rounded-[2.5rem] border border-white/40 shadow-2xl">
+                    <div class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Completion</div>
+                    <div class="text-5xl font-black text-brand-600" x-text="project.progress_percentage + '%'"></div>
+                    <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden mt-6">
+                        <div class="bg-brand-600 h-full transition-all duration-1000"
+                            :style="'width: ' + project.progress_percentage + '%'"></div>
+                    </div>
+                </div>
+
+                <div class="glass p-10 rounded-[2.5rem] border border-white/40 shadow-2xl relative overflow-hidden">
+                    <div class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Completion
+                        Forecast</div>
+                    <div class="text-3xl font-black" :class="project.delay_days > 0 ? 'text-red-500' : 'text-brand-600'"
+                        x-text="new Date(project.predicted_end_date).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })">
+                    </div>
+                    <template x-if="project.delay_days > 0">
+                        <div class="mt-4 text-xs font-bold text-red-500 flex items-center gap-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                            </svg>
+                            <span x-text="project.delay_days + ' days projected delay'"></span>
+                        </div>
+                    </template>
+                    <template x-if="project.delay_days <= 0">
+                        <div class="mt-4 text-xs font-bold text-green-500 flex items-center gap-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M5 13l4 4L19 7"></path>
+                            </svg>
+                            <span>Ahead of Schedule</span>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+            <!-- Content Grid -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-12">
+                <!-- Timeline/Updates & Comments -->
+                <div class="lg:col-span-2 space-y-16">
+                    <div>
+                        <h3 class="text-2xl font-black text-slate-900 mb-8">Project <span
+                                class="text-brand-600">Timeline</span></h3>
+                        <div class="relative pl-8 border-l-4 border-slate-100 space-y-12">
+                            <template x-for="update in project.updates" :key="update.id">
+                                <div class="relative">
+                                    <div
+                                        class="absolute -left-[42px] top-0 w-5 h-5 bg-brand-600 rounded-full border-4 border-white shadow-lg">
+                                    </div>
+                                    <div class="text-xs font-black uppercase tracking-widest text-slate-400 mb-1"
+                                        x-text="new Date(update.created_at).toLocaleDateString()"></div>
+                                    <div class="text-sm font-bold text-brand-600 mb-2"
+                                        x-text="update.progress_percentage + '% complete'"></div>
+                                    <div class="glass p-6 rounded-3xl border border-white/40 shadow-xl text-slate-700 font-medium"
+                                        x-text="update.update_text"></div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+
+                    <!-- Community Discussions -->
+                    <div class="space-y-8" x-data="{ newComment: '', submitting: false, async postComment() {
+                        if(!this.newComment.trim()) return;
+                        this.submitting = true;
+                        try {
+                            const res = await zenithFetch(`/api/projects/items/${project.id}/comment/`, {
+                                method: 'POST',
+                                body: JSON.stringify({ text: this.newComment })
+                            });
+                            if(res.ok) {
+                                this.newComment = '';
+                                await fetchProject();
+                            }
+                        } catch(e) { console.error(e); }
+                        this.submitting = false;
+                    }}">
+                        <h3 class="text-2xl font-black text-slate-900">Community <span
+                                class="text-brand-600">Discussions</span> (<span
+                                x-text="project.comments.length"></span>)
+                        </h3>
+
+                        <div class="glass p-6 rounded-3xl border border-white/40 shadow-lg">
+                            <textarea x-model="newComment" placeholder="Share your feedback on this project..."
+                                class="w-full bg-transparent border-none focus:ring-0 text-slate-700 font-medium h-24 placeholder:text-slate-400"
+                                @keydown.enter.prevent="postComment()"></textarea>
+                            <div class="flex justify-end mt-4">
+                                <button @click="postComment()"
+                                    class="px-6 py-3 bg-brand-600 text-white rounded-xl font-black text-xs uppercase tracking-widest shadow-lg shadow-brand-200 hover:scale-105 transition-all"
+                                    :disabled="submitting || !newComment.trim()">Post Comment</button>
+                            </div>
+                        </div>
+
+                        <div class="space-y-6">
+                            <template x-for="comment in project.comments" :key="comment.id">
+                                <div class="flex gap-4">
+                                    <div class="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-900 font-black"
+                                        x-text="comment.user.username[0]"></div>
+                                    <div class="flex-grow">
+                                        <div class="flex items-center gap-3 mb-1">
+                                            <span class="font-black text-slate-900 text-sm"
+                                                x-text="comment.user.username"></span>
+                                            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest"
+                                                x-text="new Date(comment.created_at).toLocaleDateString()"></span>
+                                        </div>
+                                        <div class="glass p-5 rounded-2xl rounded-tl-none border border-white/40 text-slate-600 font-medium"
+                                            x-text="comment.text"></div>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Budget Flow (Existing Sidebar) -->
+                <div class="space-y-8">
+                    <h3 class="text-2xl font-black text-slate-900 mb-8">Budget <span class="text-brand-600">Flow</span>
+                    </h3>
+                    <div
+                        class="glass p-8 rounded-[2.5rem] border border-white/40 shadow-2xl relative overflow-hidden space-y-8">
+                        <!-- ... (Budget flow content) ... -->
+                        <div class="space-y-6">
+                            <div class="relative">
+                                <div
+                                    class="flex justify-between text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">
+                                    <span>Allocated</span>
+                                    <span x-text="'₹' + (project.total_budget/100000).toFixed(2) + 'L'"></span>
+                                </div>
+                                <div class="w-full h-4 bg-slate-100 rounded-full overflow-hidden">
+                                    <div class="bg-brand-600 h-full w-full opacity-20"></div>
+                                </div>
+                            </div>
+                            <div class="relative">
+                                <div
+                                    class="flex justify-between text-[10px] font-black uppercase tracking-widest text-brand-600 mb-2">
+                                    <span>Processed</span>
+                                    <span x-text="'₹' + (project.spent_amount/100000).toFixed(2) + 'L'"></span>
+                                </div>
+                                <div class="w-full h-4 bg-slate-100 rounded-full overflow-hidden">
+                                    <div class="bg-brand-600 h-full"
+                                        :style="'width: ' + (project.spent_amount/project.total_budget)*100 + '%'">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="p-6 bg-brand-50 rounded-2xl border border-brand-100">
+                            <p class="text-xs font-bold text-brand-700 leading-relaxed">
+                                Financial transparency is guaranteed via blockchain-simulated immutable ledger logs.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </template>
+</div>
+{% endblock %}

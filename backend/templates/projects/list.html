@@ -1,0 +1,163 @@
+{% extends 'base.html' %}
+
+{% block title %}Government Projects - WardPulse{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto py-10 px-4" x-data="{ 
+    projects: [],
+    loading: true,
+    filter: 'ALL',
+    stats: {
+        total_budget: 0,
+        total_spent: 0,
+        active_projects: 0
+    },
+    async fetchProjects() {
+        this.loading = true;
+        try {
+            const res = await zenithFetch('/api/projects/items/');
+            this.projects = await res.json();
+            this.calculateStats();
+        } catch (e) { console.error(e); }
+        this.loading = false;
+    },
+    calculateStats() {
+        this.stats.total_budget = this.projects.reduce((acc, p) => acc + parseFloat(p.total_budget), 0);
+        this.stats.total_spent = this.projects.reduce((acc, p) => acc + parseFloat(p.spent_amount), 0);
+        this.stats.active_projects = this.projects.filter(p => p.status === 'ONGOING').length;
+    }
+}" x-init="fetchProjects()">
+
+    <!-- Header & Stats Overview -->
+    <div class="mb-20">
+        <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-12 mb-16">
+            <div class="max-w-2xl">
+                <span class="text-xs font-black uppercase tracking-[0.4em] text-brand-600 mb-6 block">Infrastructure
+                    Hub</span>
+                <h1 class="text-6xl md:text-8xl font-black text-slate-900 tracking-tighter leading-tight">
+                    Ward <span class="text-brand-600">Roadmap.</span>
+                </h1>
+                <p class="text-xl text-slate-500 font-medium mt-6 leading-relaxed">
+                    A real-time ledger of structural evolution. Transparency filtered through algorithmic
+                    accountability.
+                </p>
+            </div>
+
+            <div class="flex flex-wrap gap-6">
+                <div class="glass p-8 rounded-[2rem] border border-white/40 shadow-xl bg-white/20">
+                    <div class="text-[10px] font-black uppercase tracking-[0.3em] text-slate-500 mb-2">Allocated Budget
+                    </div>
+                    <div class="text-4xl font-black text-slate-900 tracking-tighter"
+                        x-text="'₹' + (stats.total_budget/10000000).toFixed(2) + 'Cr'"></div>
+                </div>
+                <div class="glass p-8 rounded-[2rem] border border-white/40 shadow-xl bg-slate-900 text-white">
+                    <div class="text-[10px] font-black uppercase tracking-[0.3em] text-slate-400 mb-2">Active Nodes
+                    </div>
+                    <div class="text-4xl font-black tracking-tighter" x-text="stats.active_projects"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Strategic Roadmap Visualization -->
+        <div
+            class="relative py-12 px-10 glass rounded-[3rem] border border-white/60 shadow-2xl bg-white/10 overflow-hidden mb-24">
+            <div class="absolute top-0 right-0 w-64 h-64 bg-brand-600/5 rounded-full blur-3xl"></div>
+            <div class="relative z-10 flex flex-col md:flex-row items-center justify-between gap-12">
+                <div class="flex-1">
+                    <h4 class="text-2xl font-black text-slate-900 mb-4">Strategic Timeline</h4>
+                    <div class="relative h-2 bg-slate-100 rounded-full w-full overflow-hidden flex">
+                        <div class="h-full bg-brand-600" style="width: 35%"></div>
+                        <div class="h-full bg-indigo-500" style="width: 25%"></div>
+                        <div class="h-full bg-emerald-500" style="width: 20%"></div>
+                    </div>
+                    <div
+                        class="flex justify-between mt-4 text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                        <span>Q1: Planning</span>
+                        <span>Q2: Deployment</span>
+                        <span>Q3: Impact Audit</span>
+                    </div>
+                </div>
+                <div class="grid grid-cols-3 gap-8">
+                    <div class="text-center">
+                        <div class="text-xl font-black text-slate-900">32%</div>
+                        <div class="text-[9px] font-bold text-slate-500 uppercase tracking-wider">Completed</div>
+                    </div>
+                    <div class="text-center">
+                        <div class="text-xl font-black text-brand-600">48%</div>
+                        <div class="text-[9px] font-bold text-slate-500 uppercase tracking-wider">In Progress</div>
+                    </div>
+                    <div class="text-center">
+                        <div class="text-xl font-black text-slate-400">20%</div>
+                        <div class="text-[9px] font-bold text-slate-500 uppercase tracking-wider">Upcoming</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Project Grid -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+        <template x-if="loading">
+            <template x-for="i in 6">
+                <div class="h-64 bg-slate-100 animate-pulse rounded-[2.5rem]"></div>
+            </template>
+        </template>
+
+        <template x-for="project in projects" :key="project.id">
+            <a :href="'/projects/' + project.id + '/'"
+                class="group glass p-10 rounded-[3rem] border border-white/40 shadow-xl transition-all hover:shadow-2xl hover:shadow-brand-500/10 hover:translate-y-[-8px] flex flex-col justify-between bg-white/30 backdrop-blur-2xl">
+                <div>
+                    <div class="flex items-center justify-between mb-8">
+                        <span
+                            class="px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest bg-brand-50 text-brand-600 border border-brand-100"
+                            x-text="project.category"></span>
+                        <div class="flex gap-1">
+                            <template x-if="project.is_overdue">
+                                <span
+                                    class="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-red-500 text-white animate-pulse">Critical
+                                    Delay</span>
+                            </template>
+                        </div>
+                    </div>
+                    <h3 class="text-3xl font-black text-slate-900 mb-4 group-hover:text-brand-600 transition-colors tracking-tight leading-tight"
+                        x-text="project.title"></h3>
+                    <p class="text-slate-500 font-semibold mb-8 line-clamp-2 leading-relaxed"
+                        x-text="project.description"></p>
+                </div>
+
+                <div class="space-y-6">
+                    <div class="flex justify-between items-end mb-2">
+                        <div class="flex flex-col">
+                            <span class="text-[9px] font-black text-slate-400 uppercase tracking-widest">Efficiency
+                                Rate</span>
+                            <span class="text-sm font-black text-slate-900"
+                                x-text="(project.progress_percentage - (Math.random()*10)).toFixed(1) + '%'"></span>
+                        </div>
+                        <span class="text-2xl font-black text-brand-600 tracking-tighter"
+                            x-text="project.progress_percentage + '%'"></span>
+                    </div>
+                    <div class="w-full bg-slate-100 h-3 rounded-full overflow-hidden p-0.5 border border-slate-200">
+                        <div class="bg-brand-600 h-full rounded-full transition-all duration-1000 shadow-[0_0_15px_rgba(14,165,233,0.4)]"
+                            :style="'width: ' + project.progress_percentage + '%'"></div>
+                    </div>
+                    <div class="flex items-center justify-between mt-8 pt-6 border-t border-slate-100/50">
+                        <div class="flex flex-col">
+                            <span class="text-[9px] font-black text-slate-400 uppercase tracking-widest">Grant
+                                Allocated</span>
+                            <div class="text-lg font-black text-slate-900"
+                                x-text="'₹' + (project.total_budget/100000).toFixed(1) + 'L'"></div>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-[9px] font-black text-slate-400 uppercase tracking-widest">Est.
+                                Closure</span>
+                            <div class="text-xs font-bold text-slate-600 mt-1"
+                                x-text="new Date(project.expected_end_date).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </a>
+        </template>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}WardPulse{% endblock %}</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- HTMX -->
+    <script src="https://unpkg.com/htmx.org@1.9.10"></script>
+    <!-- Alpine.js -->
+    <!-- Alpine.js Plugins -->
+    <script defer src="https://unpkg.com/@alpinejs/intersect@3.x.x/dist/cdn.min.js"></script>
+    <!-- Alpine.js Core -->
+    <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <!-- Leaflet JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <!-- Google Fonts -->
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&display=swap"
+        rel="stylesheet">
+    <style>
+        @keyframes bounce-y {
+
+            0%,
+            100% {
+                transform: translateY(0);
+            }
+
+            50% {
+                transform: translateY(480px);
+            }
+
+            /* Scans down the container */
+        }
+
+        .animate-bounce-y {
+            animation: bounce-y 2s linear infinite;
+        }
+
+        .animate-pulse-slow {
+            animation: pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+
+        :root {
+            --brand-primary: #0ea5e9;
+            --brand-secondary: #6366f1;
+            --glass-bg: rgba(255, 255, 255, 0.7);
+            --glass-border: rgba(255, 255, 255, 0.3);
+            --text-main: #0f172a;
+        }
+
+        /* Adaptive Theme Profiles */
+        .theme-ocean {
+            --brand-primary: #0ea5e9;
+            --brand-secondary: #0284c7;
+            --glass-bg: rgba(230, 245, 255, 0.7);
+        }
+
+        .theme-sunset {
+            --brand-primary: #f59e0b;
+            --brand-secondary: #d97706;
+            --glass-bg: rgba(255, 247, 237, 0.7);
+        }
+
+        .theme-emerald {
+            --brand-primary: #10b981;
+            --brand-secondary: #059669;
+            --glass-bg: rgba(236, 253, 245, 0.7);
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            transition: background-color 0.5s ease;
+        }
+
+        h1,
+        h2,
+        h3,
+        .font-heading {
+            font-family: 'Outfit', sans-serif;
+        }
+
+        .glass {
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--glass-border);
+            transition: background 0.5s ease;
+        }
+
+        .city-pulse-ticker {
+            background: linear-gradient(90deg, var(--brand-primary), var(--brand-secondary));
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
+        }
+
+        .pulse-dot {
+            width: 8px;
+            height: 8px;
+            background: #fff;
+            border-radius: 50%;
+            box-shadow: 0 0 0 rgba(255, 255, 255, 0.4);
+            animation: pulse-ring 2s infinite;
+        }
+
+        @keyframes pulse-ring {
+            0% {
+                transform: scale(0.95);
+                box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.7);
+            }
+
+            70% {
+                transform: scale(1);
+                box-shadow: 0 0 0 10px rgba(255, 255, 255, 0);
+            }
+
+            100% {
+                transform: scale(0.95);
+                box-shadow: 0 0 0 0 rgba(255, 255, 255, 0);
+            }
+        }
+
+        .btn-premium {
+            position: relative;
+            overflow: hidden;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            transform: none;
+        }
+
+        .btn-premium:hover {
+            transform: translateY(-2px);
+        }
+
+        .btn-premium:active {
+            transform: scale(0.98);
+        }
+
+        .animate-float {
+            animation: float 6s ease-in-out infinite;
+        }
+
+        @keyframes float {
+            0% {
+                transform: translateY(0px);
+            }
+
+            50% {
+                transform: translateY(-10px);
+            }
+
+            100% {
+                transform: translateY(0px);
+            }
+        }
+    </style>
+    <script src="https://unpkg.com/leaflet.heat/dist/leaflet-heat.js"></script>
+    <script src="/static/js/auth.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#f0f9ff',
+                            100: '#e0f2fe',
+                            500: '#0ea5e9',
+                            600: '#0284c7',
+                            700: '#0369a1',
+                        },
+                        status: {
+                            new: '#3b82f6',
+                            pending: '#eab308',
+                            progress: '#a855f7',
+                            completed: '#22c55e',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col transition-colors duration-500" x-data="{ 
+        sidebarOpen: false, 
+        activeTheme: localStorage.getItem('theme') || 'theme-ocean',
+        setTheme(theme) {
+            this.activeTheme = theme;
+            localStorage.setItem('theme', theme);
+        }
+    }" :class="activeTheme">
+
+    <!-- City Pulse Peak Feature -->
+    <div class="city-pulse-ticker py-2 px-6 flex items-center justify-between text-white overflow-hidden relative"
+        x-data="{ speed: 1.4, engagement: 12, repairs: 24 }"
+        x-init="setInterval(() => { speed = (1 + Math.random()).toFixed(1); engagement = 10 + Math.floor(Math.random() * 5); repairs = 20 + Math.floor(Math.random() * 10) }, 10000)">
+        <div class="flex items-center gap-6 animate-pulse-slow">
+            <div class="flex items-center gap-2">
+                <div class="pulse-dot"></div>
+                <span class="text-[10px] font-black uppercase tracking-[0.2em]">City Pulse Live</span>
+            </div>
+            <div class="hidden sm:flex gap-8 text-[10px] font-bold uppercase tracking-widest opacity-90">
+                <span class="flex gap-2"><span>Resolution Speed</span> <span class="text-white font-black"
+                        x-text="speed + ' Days'"></span></span>
+                <span class="flex gap-2"><span>Civic Engagement</span> <span class="text-white font-black"
+                        x-text="'+' + engagement + '%'"></span></span>
+                <span class="flex gap-2"><span>Open Repairs</span> <span class="text-white font-black"
+                        x-text="repairs + ' Active'"></span></span>
+            </div>
+        </div>
+        <div class="flex items-center gap-4">
+            <template x-for="theme in ['theme-ocean', 'theme-sunset', 'theme-emerald']">
+                <button @click="setTheme(theme)"
+                    class="w-4 h-4 rounded-full border border-white/40 active:scale-95 transition-transform hover:scale-110"
+                    :class="{
+                        'bg-sky-400': theme === 'theme-ocean',
+                        'bg-amber-400': theme === 'theme-sunset',
+                        'bg-emerald-400': theme === 'theme-emerald',
+                        'ring-2 ring-white scale-125': activeTheme === theme
+                    }"></button>
+            </template>
+        </div>
+    </div>
+
+    <!-- Navbar -->
+    <nav
+        class="glass sticky top-5 z-50 mx-6 my-4 px-8 py-4 rounded-[2rem] flex justify-between items-center border border-white/40 shadow-xl shadow-black/5">
+        <a href="/" class="flex items-center gap-3 group">
+            <div class="relative">
+                <div
+                    class="absolute inset-0 bg-brand-500 blur-lg opacity-0 group-hover:opacity-40 transition-opacity duration-500">
+                </div>
+                <div
+                    class="relative w-10 h-10 bg-brand-600 rounded-xl flex items-center justify-center text-white font-black text-xl shadow-lg shadow-brand-200">
+                    W</div>
+            </div>
+            <span class="text-2xl font-black tracking-tighter text-slate-900">Ward<span
+                    class="text-brand-600">Pulse-V2</span></span>
+        </a>
+
+        <div class="hidden md:flex gap-10 items-center">
+            <a href="/feed/"
+                class="text-sm font-bold text-slate-600 hover:text-brand-600 transition-colors uppercase tracking-widest">Feed</a>
+            <a href="/projects/"
+                class="text-sm font-bold text-slate-600 hover:text-brand-600 transition-colors uppercase tracking-widest">Projects</a>
+            <a href="/dashboard/gis/"
+                class="text-sm font-bold text-slate-600 hover:text-brand-600 transition-colors uppercase tracking-widest flex items-center gap-1">
+                <span>GIS Intel</span>
+                <span class="inline-block w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse"></span>
+            </a>
+            {% if user.is_authenticated %}
+            <div class="flex items-center gap-6">
+                {% if user.role == 'AUTHORITY' %}
+                <a href="/dashboard/authority/"
+                    class="text-sm font-bold text-slate-600 hover:text-brand-600 uppercase tracking-widest">Dashboard</a>
+                {% elif user.role == 'CONTRACTOR' %}
+                <a href="/dashboard/contractor/"
+                    class="text-sm font-bold text-slate-600 hover:text-brand-600 uppercase tracking-widest">Jobs</a>
+                {% elif user.role == 'ADMIN' %}
+                <a href="/dashboard/admin/"
+                    class="text-sm font-bold text-slate-600 hover:text-brand-600 uppercase tracking-widest">Admin</a>
+                {% endif %}
+
+                <div class="flex items-center gap-4 pl-8 border-l border-slate-200">
+                    <div class="flex flex-col items-end">
+                        <a href="/profile/" class="group">
+                            <div class="flex items-center gap-2">
+                                <span class="text-[10px] font-black bg-brand-500 text-white px-2 py-0.5 rounded-md">Lvl
+                                    42</span>
+                                <span
+                                    class="text-sm font-bold text-slate-900 leading-tight group-hover:text-brand-600 transition-colors">Zenith
+                                    Citizen</span>
+                            </div>
+                        </a>
+                        <div class="flex items-center gap-1">
+                            <svg class="w-3 h-3 text-amber-500 fill-current" viewBox="0 0 20 20">
+                                <path
+                                    d="M10 15l-5.878 3.09 1.123-6.545L.489 6.91l6.572-.955L10 0l2.939 5.955 6.572.955-4.756 4.635 1.123 6.545z" />
+                            </svg>
+                            <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest">1,240
+                                Karma</span>
+                        </div>
+                    </div>
+                </div>
+                <form method="post" action="/logout/" class="m-0">
+                    {% csrf_token %}
+                    <button type="submit"
+                        class="p-2 rounded-xl bg-slate-50 text-slate-400 hover:bg-red-50 hover:text-red-500 transition-all">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 0 01-3-3V7a3 0 013-3h4a3 0 013 3v1">
+                            </path>
+                        </svg>
+                    </button>
+                </form>
+            </div>
+            {% else %}
+            <div class="flex items-center gap-4">
+                <a href="/login/" class="text-sm font-bold text-slate-600 hover:text-brand-600 px-4">Login</a>
+                <a href="/register/"
+                    class="bg-slate-900 text-white px-6 py-3 rounded-2xl font-bold hover:bg-brand-600 transition-all shadow-lg shadow-black/10">Join
+                    Initiative</a>
+            </div>
+            {% endif %}
+        </div>
+
+        <button
+            class="p-2 rounded-xl bg-white shadow-sm border border-slate-100 ring-1 ring-slate-200/50 hover:bg-slate-50 transition-all"
+            @click="sidebarOpen = !sidebarOpen">
+            <svg class="w-6 h-6 text-slate-800" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 6h16M4 12h16M4 18h16">
+                </path>
+            </svg>
+        </button>
+    </nav>
+
+    <!-- Mobile Sidebar Template (Simplified for brevity) -->
+    <div x-show="sidebarOpen" x-transition:enter="transition ease-out duration-300" x-transition:enter-start="opacity-0"
+        x-transition:enter-end="opacity-100" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100]"
+        @click="sidebarOpen = false"></div>
+
+    <div x-show="sidebarOpen" x-transition:enter="transition ease-out duration-300 transform"
+        x-transition:enter-start="translate-x-full" x-transition:enter-end="translate-x-0"
+        class="fixed right-0 top-0 bottom-0 w-full md:w-[450px] bg-[#0f172a] z-[110] p-10 shadow-[-20px_0_50px_rgba(0,0,0,0.5)] flex flex-col overflow-y-auto custom-scrollbar">
+        <div class="flex justify-between items-center mb-16">
+            <div class="flex items-center gap-3">
+                <div class="w-8 h-8 bg-brand-500 rounded-lg flex items-center justify-center text-white font-black">W
+                </div>
+                <span class="text-2xl font-black text-white">Ward<span class="text-brand-400">Pulse</span></span>
+            </div>
+            <button @click="sidebarOpen = false"
+                class="p-3 rounded-2xl bg-white/5 text-white hover:bg-white/10 transition-all">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12">
+                    </path>
+                </svg>
+            </button>
+        </div>
+
+        <!-- Primary Links -->
+        <div class="space-y-2 mb-12">
+            <label class="text-[10px] font-black uppercase tracking-[0.3em] text-slate-500 mb-6 block">Main
+                Concept</label>
+            <a href="/" class="group flex items-center justify-between p-4 rounded-2xl hover:bg-white/5 transition-all">
+                <span class="text-xl font-bold text-white group-hover:text-brand-400">Zenith Landing</span>
+                <svg class="w-5 h-5 text-slate-600 group-hover:text-brand-400 translate-x-[-10px] opacity-0 group-hover:translate-x-0 group-hover:opacity-100 transition-all"
+                    fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path d="M9 5l7 7-7 7" stroke-width="3"></path>
+                </svg>
+            </a>
+            <a href="/feed/"
+                class="group flex items-center justify-between p-4 rounded-2xl hover:bg-white/5 transition-all">
+                <span class="text-xl font-bold text-white group-hover:text-brand-400">Civic Feed</span>
+                <svg class="w-5 h-5 text-slate-600 group-hover:text-brand-400" fill="none" stroke="currentColor"
+                    viewBox="0 0 24 24">
+                    <path d="M9 5l7 7-7 7" stroke-width="3"></path>
+                </svg>
+            </a>
+            <a href="/projects/"
+                class="group flex items-center justify-between p-4 rounded-2xl hover:bg-white/5 transition-all">
+                <span class="text-xl font-bold text-white group-hover:text-brand-400">Growth Projects</span>
+                <svg class="w-5 h-5 text-slate-600 group-hover:text-brand-400" fill="none" stroke="currentColor"
+                    viewBox="0 0 24 24">
+                    <path d="M9 5l7 7-7 7" stroke-width="3"></path>
+                </svg>
+            </a>
+            <a href="/dashboard/gis/"
+                class="group flex items-center justify-between p-4 rounded-2xl hover:bg-white/5 transition-all">
+                <span class="text-xl font-bold text-brand-400">Spatial Intel</span>
+                <div class="flex items-center gap-3">
+                    <span class="w-2 h-2 bg-red-500 rounded-full animate-pulse"></span>
+                    <svg class="w-5 h-5 text-slate-600 group-hover:text-brand-400" fill="none" stroke="currentColor"
+                        viewBox="0 0 24 24">
+                        <path d="M9 5l7 7-7 7" stroke-width="3"></path>
+                    </svg>
+                </div>
+            </a>
+        </div>
+
+        <!-- Account Section -->
+        <div class="space-y-4 mb-12">
+            <label class="text-[10px] font-black uppercase tracking-[0.3em] text-slate-500 mb-6 block">Terminal</label>
+            {% if user.is_authenticated %}
+            <div class="p-6 rounded-3xl bg-slate-800/50 border border-slate-700">
+                <div class="flex items-center gap-4 mb-4">
+                    <div
+                        class="w-12 h-12 bg-brand-600 rounded-2xl flex items-center justify-center text-white font-black text-xl">
+                        Z</div>
+                    <div>
+                        <div class="text-white font-bold">Zenith Citizen</div>
+                        <div class="text-[10px] font-black text-brand-400 uppercase tracking-widest">CITIZEN PRO</div>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <a href="/profile/"
+                        class="text-xs font-black text-white p-3 rounded-xl bg-white/5 text-center hover:bg-brand-600 transition-all">PROFILE</a>
+                    <form method="post" action="/logout/" class="m-0">
+                        {% csrf_token %}
+                        <button type="submit"
+                            class="w-full text-xs font-black text-red-400 p-3 rounded-xl bg-red-400/10 text-center hover:bg-red-500 hover:text-white transition-all">LOGOUT</button>
+                    </form>
+                </div>
+            </div>
+            {% else %}
+            <div class="grid grid-cols-1 gap-4">
+                <a href="/login/"
+                    class="text-center p-4 rounded-2xl border border-slate-700 font-bold text-white hover:bg-white/5 transition-all">Login
+                    to Dashboard</a>
+                <a href="/register/"
+                    class="text-center p-4 rounded-2xl bg-brand-600 font-bold text-white shadow-xl shadow-brand-900/20 hover:scale-[1.02] transition-all">Initialize
+                    Account</a>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- FAQ & About (Requested Section) -->
+        <div class="space-y-6 pt-12 border-t border-slate-800">
+            <div>
+                <label
+                    class="text-[10px] font-black uppercase tracking-[0.3em] text-slate-500 mb-6 block">Resources</label>
+                <div class="space-y-4">
+                    <div x-data="{ open: false }" class="bg-slate-800/30 rounded-2xl overflow-hidden">
+                        <button @click="open = !open"
+                            class="w-full p-4 flex justify-between items-center text-slate-300 font-bold text-sm">
+                            <span>Platform FAQs</span>
+                            <svg class="w-4 h-4 transition-transform" :class="open ? 'rotate-180' : ''" fill="none"
+                                stroke="currentColor" viewBox="0 0 24 24">
+                                <path d="M19 9l-7 7-7-7" stroke-width="3"></path>
+                            </svg>
+                        </button>
+                        <div x-show="open"
+                            class="p-4 pt-0 text-xs text-slate-500 leading-relaxed font-medium space-y-3">
+                            <p><strong class="text-slate-400">How do I earn Karma?</strong><br>Submit verified reports
+                                and participate in ward community polls.</p>
+                            <p><strong class="text-slate-400">Is my identity safe?</strong><br>We use Zero-Knowledge
+                                encryption for all civic data transactions.</p>
+                        </div>
+                    </div>
+                    <div x-data="{ open: false }" class="bg-slate-800/30 rounded-2xl overflow-hidden">
+                        <button @click="open = !open"
+                            class="w-full p-4 flex justify-between items-center text-slate-300 font-bold text-sm">
+                            <span>About WardPulse</span>
+                            <svg class="w-4 h-4 transition-transform" :class="open ? 'rotate-180' : ''" fill="none"
+                                stroke="currentColor" viewBox="0 0 24 24">
+                                <path d="M19 9l-7 7-7-7" stroke-width="3"></path>
+                            </svg>
+                        </button>
+                        <div x-show="open" class="p-4 pt-0 text-xs text-slate-500 leading-relaxed font-medium">
+                            WardPulse is the zenith of urban governance. We bridge the gap between citizens,
+                            contractors, and authorities through a real-time, algorithmic dashboard.
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="mt-auto pt-16 text-center">
+            <div class="text-[10px] font-black text-slate-700 uppercase tracking-[0.4em]">v2.4.0 Zenith Stable</div>
+        </div>
+    </div>
+
+    <main class="flex-grow">
+        {% block content %}{% endblock %}
+    </main>
+
+    <!-- Zenith Global Footer -->
+    <footer class="bg-slate-900 text-white pt-24 pb-12 overflow-hidden relative">
+        <div class="max-w-[1600px] mx-auto px-10 relative z-10">
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-20 mb-20">
+                <!-- Platform Identity -->
+                <div class="col-span-1 md:col-span-1">
+                    <div class="flex items-center gap-3 mb-8">
+                        <div
+                            class="w-10 h-10 bg-brand-600 rounded-xl flex items-center justify-center text-white font-black text-xl shadow-lg">
+                            W</div>
+                        <span class="text-2xl font-black tracking-tighter">Ward<span
+                                class="text-brand-400">Pulse</span></span>
+                    </div>
+                    <p class="text-slate-400 font-medium leading-relaxed mb-8">
+                        The zenith of urban governance. Bridging humans and infrastructure through real-time algorithmic
+                        transparency.
+                    </p>
+                    <div class="flex gap-4">
+                        <template x-for="i in 4">
+                            <div
+                                class="w-10 h-10 bg-white/5 rounded-xl border border-white/10 flex items-center justify-center hover:bg-brand-600 hover:border-brand-600 transition-all cursor-pointer">
+                                <div class="w-4 h-4 bg-slate-400 rounded-sm"></div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- Platform Index -->
+                <div>
+                    <h5 class="text-[10px] font-black uppercase tracking-[.4em] text-slate-500 mb-8">Core Nodes</h5>
+                    <ul class="space-y-4">
+                        <li><a href="/feed/" class="text-slate-300 hover:text-brand-400 font-bold transition-all">Civic
+                                Feed</a></li>
+                        <li><a href="/dashboard/gis/"
+                                class="text-slate-300 hover:text-brand-400 font-bold transition-all">GIS Intel</a></li>
+                        <li><a href="/projects/"
+                                class="text-slate-300 hover:text-brand-400 font-bold transition-all">Infrastructure
+                                Hub</a></li>
+                        <li><a href="/campaigns/"
+                                class="text-slate-300 hover:text-brand-400 font-bold transition-all">Awareness
+                                Campaigns</a></li>
+                    </ul>
+                </div>
+
+                <!-- Resource Nodes -->
+                <div>
+                    <h5 class="text-[10px] font-black uppercase tracking-[.4em] text-slate-500 mb-8">Resources</h5>
+                    <ul class="space-y-4">
+                        <li><a href="#"
+                                class="text-slate-300 hover:text-brand-400 font-bold transition-all">Documentation</a>
+                        </li>
+                        <li><a href="#" class="text-slate-300 hover:text-brand-400 font-bold transition-all">Privacy
+                                Protocol</a></li>
+                        <li><a href="#"
+                                class="text-slate-300 hover:text-brand-400 font-bold transition-all">Transparency
+                                Report</a></li>
+                        <li><a href="#" class="text-slate-300 hover:text-brand-400 font-bold transition-all">System
+                                Status</a></li>
+                    </ul>
+                </div>
+
+                <!-- Telemetry Stats -->
+                <div>
+                    <h5 class="text-[10px] font-black uppercase tracking-[.4em] text-slate-500 mb-8">Ward Telemetry</h5>
+                    <div class="space-y-6">
+                        <div class="flex items-center justify-between border-b border-white/5 pb-4">
+                            <span class="text-xs font-bold text-slate-400">Total Resolution</span>
+                            <span class="text-xs font-black text-white">99.8%</span>
+                        </div>
+                        <div class="flex items-center justify-between border-b border-white/5 pb-4">
+                            <span class="text-xs font-bold text-slate-400">Active Sensors</span>
+                            <span class="text-xs font-black text-emerald-400">1,240 Online</span>
+                        </div>
+                        <div class="flex items-center justify-between border-b border-white/5 pb-4">
+                            <span class="text-xs font-bold text-slate-400">Avg. Pulse Time</span>
+                            <span class="text-xs font-black text-brand-400">14.2ms</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Copyright Area -->
+            <div class="pt-12 border-t border-white/5 flex flex-col md:flex-row justify-between items-center gap-8">
+                <p class="text-[10px] font-black text-slate-600 uppercase tracking-widest">
+                    &copy; 2026 WARDPULSE ZENITH. ALL RIGHTS RESERVED. OPERATING ON STABLE NODE V2.4.0.
+                </p>
+                <div class="flex items-center gap-6">
+                    <span class="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"></span>
+                    <span class="text-[10px] font-black text-slate-500 uppercase tracking-widest">Global Network Status:
+                        Operational</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Background Glow -->
+        <div class="absolute -bottom-24 -right-24 w-96 h-96 bg-brand-600/10 rounded-full blur-[100px]"></div>
+        <div class="absolute -top-24 -left-24 w-96 h-96 bg-indigo-600/10 rounded-full blur-[100px]"></div>
+    </footer>
+
+    <!-- Zenith Feature: AI Civic Assistant -->
+    <div x-data="{ 
+        open: false, 
+        userInput: '', 
+        messages: [
+            { role: 'assistant', text: 'Welcome to WardPulse. I am your Zenith Assistant. How can I help you navigate our municipal ecosystem today?' }
+        ],
+        isLoading: false,
+        async sendMessage() {
+            if (!this.userInput.trim() || this.isLoading) return;
+            
+            const message = this.userInput;
+            this.messages = [...this.messages, { role: 'user', text: message }];
+            this.userInput = '';
+            this.isLoading = true;
+
+            try {
+                console.log('Sending message to Zenith API:', message);
+                const response = await zenithFetch('/api/assistant/chat/', {
+                    method: 'POST',
+                    headers: {
+                        'X-CSRFToken': '{{ csrf_token }}'
+                    },
+                    body: JSON.stringify({ message: message })
+                });
+                
+                const data = await response.json();
+                console.log('Zenith API Response:', data);
+
+                if (data.response) {
+                    this.messages = [...this.messages, { role: 'assistant', text: data.response }];
+                } else {
+                    let errorMsg = 'I encountered a temporal shift in my circuits.';
+                    if (data.error && data.error.includes('quota')) {
+                        errorMsg = 'Civic Assistant is at capacity (Quota Exceeded). Please wait a few moments for the next telemetry cycle.';
+                    } else if (data.error) {
+                        errorMsg = data.error;
+                    }
+                    this.messages = [...this.messages, { role: 'assistant', text: errorMsg }];
+                }
+            } catch (e) {
+                console.error('Zenith network error:', e);
+                this.messages = [...this.messages, { role: 'assistant', text: 'Connection to the Zenith network failed.' }];
+            } finally {
+                this.isLoading = false;
+                this.$nextTick(() => {
+                    const container = this.$refs.chatContainer;
+                    if (container) container.scrollTop = container.scrollHeight;
+                });
+            }
+        }
+    }" class="fixed bottom-8 right-8 z-[100]" x-cloak>
+        <button @click="open = !open"
+            class="w-16 h-16 bg-brand-600 rounded-2xl shadow-2xl shadow-brand-500/40 flex items-center justify-center text-white hover:scale-110 active:scale-95 transition-all duration-300 relative group">
+            <div
+                class="absolute inset-0 bg-brand-400 rounded-2xl blur-xl opacity-0 group-hover:opacity-40 transition-opacity">
+            </div>
+            <svg class="w-8 h-8 relative" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z">
+                </path>
+            </svg>
+        </button>
+
+        <div x-show="open" x-transition:enter="transition ease-out duration-300"
+            x-transition:enter-start="opacity-0 scale-95 translate-y-10"
+            x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+            class="absolute bottom-20 right-0 w-[380px] bg-white rounded-[2rem] border border-slate-200 shadow-3xl overflow-hidden flex flex-col max-h-[600px]">
+            <!-- Chat Header -->
+            <div class="bg-slate-900 p-6 text-white">
+                <div class="flex items-center gap-3">
+                    <div class="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"></div>
+                    <h4 class="font-black text-lg tracking-tight">Zenith Assistant</h4>
+                </div>
+                <p class="text-[10px] font-black uppercase tracking-widest text-slate-400 mt-1">Algorithmic Governance
+                    Support</p>
+            </div>
+
+            <!-- Messages Container -->
+            <div x-ref="chatContainer"
+                class="flex-1 p-6 overflow-y-auto space-y-4 min-h-[300px] max-h-[400px] bg-slate-50 custom-scrollbar">
+                <template x-for="msg in messages">
+                    <div class="flex" :class="msg.role === 'user' ? 'justify-end' : 'justify-start'">
+                        <div class="max-w-[85%] p-4 rounded-2xl text-sm whitespace-pre-wrap"
+                            :class="msg.role === 'user' ? 'bg-brand-600 text-white rounded-br-none shadow-lg shadow-brand-200' : 'bg-white text-slate-700 border border-slate-100 rounded-bl-none shadow-sm'"
+                            x-text="msg.text">
+                        </div>
+                    </div>
+                </template>
+                <div x-show="isLoading" class="flex justify-start">
+                    <div class="bg-white p-4 rounded-2xl rounded-bl-none border border-slate-100 flex gap-1">
+                        <div class="w-1.5 h-1.5 bg-brand-400 rounded-full animate-bounce"></div>
+                        <div class="w-1.5 h-1.5 bg-brand-400 rounded-full animate-bounce [animation-delay:0.2s]"></div>
+                        <div class="w-1.5 h-1.5 bg-brand-400 rounded-full animate-bounce [animation-delay:0.4s]"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Input Area -->
+            <div class="p-4 bg-white border-t border-slate-100">
+                <div class="relative">
+                    <input type="text" x-model="userInput" @keydown.enter="sendMessage()"
+                        placeholder="Ask about the ward..."
+                        class="w-full pl-6 pr-14 py-4 bg-slate-100 border-none rounded-2xl text-sm focus:ring-2 focus:ring-brand-500 transition-all font-medium">
+                    <button @click="sendMessage()"
+                        class="absolute right-2 top-2 p-3 bg-brand-600 text-white rounded-xl hover:bg-slate-900 transition-all shadow-md">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path d="M5 12h14M12 5l7 7-7 7" stroke-width="2.5"></path>
+                        </svg>
+                    </button>
+                </div>
+                <p class="text-[9px] text-center text-slate-400 mt-3 font-bold uppercase tracking-widest">Powered by
+                    Google Gemini</p>
+            </div>
+        </div>
+    </div>
+</body>
+
+</html>

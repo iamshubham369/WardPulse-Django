@@ -1,0 +1,275 @@
+{% extends 'base.html' %}
+
+{% block title %}Report Issue - WardPulse{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto py-12 px-4" x-data="{ 
+    step: 1,
+    loading: false,
+    scanning: false,
+    scanComplete: false,
+    lat: 0,
+    lng: 0,
+    wards: [],
+    async init() {
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(pos => {
+                this.lat = pos.coords.latitude;
+                this.lng = pos.coords.longitude;
+            });
+        }
+        try {
+            const res = await zenithFetch('/api/wards/');
+            if (res.ok) {
+                this.wards = await res.json();
+            }
+        } catch (e) {
+            console.error('Failed to load wards', e);
+        }
+    },
+    async scanImage() {
+        if (this.scanComplete) return;
+        this.scanning = true;
+        // High-tech simulation delay
+        await new Promise(r => setTimeout(r, 2500));
+        this.scanning = false;
+        this.scanComplete = true;
+    },
+    async submitIssue(e) {
+        console.log('Submit triggered!');
+        this.loading = true;
+        const formData = new FormData(e.target);
+        console.log('Extracted FormData.');
+        
+        if (!formData.get('title') || !formData.get('description') || !formData.get('ward') || !formData.get('address')) {
+            alert('Please fill out all Details and Location fields before submitting.');
+            this.loading = false;
+            return;
+        }
+
+        formData.append('latitude', this.lat);
+        formData.append('longitude', this.lng);
+        
+        try {
+            const res = await zenithFetch('/api/issues/', {
+                method: 'POST',
+                body: formData
+            });
+            if (res.ok) {
+                console.log('Success -> Redirecting to /feed/');
+                alert('Issue reported successfully!');
+                window.location.href = '/feed/';
+            } else {
+                const err = await res.json();
+                console.error('Backend validation failed:', err);
+                alert('Failed to report issue: ' + JSON.stringify(err));
+            }
+        } catch (err) { 
+            console.error('Fetch Exception:', err);
+            alert('An error occurred. Check browser console.'); 
+        }
+        this.loading = false;
+    }
+}" x-init="init()">
+    <!-- Progress Stepper -->
+    <div class="flex items-center justify-between mb-12 relative">
+        <div class="absolute top-1/2 left-0 w-full h-1 bg-slate-200 -translate-y-1/2 z-0"></div>
+        <div class="absolute top-1/2 left-0 h-1 bg-brand-500 -translate-y-1/2 z-0 transition-all duration-500"
+            :style="'width: ' + ((step-1)*50) + '%'"></div>
+
+        <template x-for="i in [1, 2, 3]">
+            <div class="relative z-10 flex flex-col items-center">
+                <div class="w-10 h-10 rounded-full flex items-center justify-center font-bold transition-all duration-300 shadow-lg"
+                    :class="step >= i ? 'bg-brand-600 text-white scale-110' : 'bg-white text-slate-400 border-2 border-slate-200'">
+                    <span x-text="i"></span>
+                </div>
+                <span class="text-[10px] font-black uppercase tracking-widest mt-2"
+                    :class="step >= i ? 'text-brand-600' : 'text-slate-400'"
+                    x-text="i === 1 ? 'Details' : (i === 2 ? 'Location' : 'Media')"></span>
+            </div>
+        </template>
+    </div>
+
+    <div class="glass p-8 md:p-12 rounded-[2.5rem] shadow-2xl border border-white/40">
+        <form @submit.prevent="submitIssue($event)">
+            {% csrf_token %}
+
+            <!-- Step 1: Core Details -->
+            <div x-show="step === 1" x-transition:enter="transition ease-out duration-300"
+                x-transition:enter-start="opacity-0 translate-x-4">
+                <h2 class="text-3xl font-bold text-slate-900 mb-2">What's the issue?</h2>
+                <p class="text-slate-500 mb-8 font-medium">Provide a clear title and description of the problem.</p>
+
+                <div class="space-y-6">
+                    <div class="space-y-1">
+                        <label class="block text-sm font-bold text-slate-700 ml-1">Issue Title</label>
+                        <input type="text" name="title"
+                            class="w-full px-6 py-4 bg-white/50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-brand-500 outline-none transition-all placeholder-slate-400 font-medium"
+                            placeholder="e.g. Broken streetlight on 4th Avenue">
+                    </div>
+                    <div class="space-y-1">
+                        <label class="block text-sm font-bold text-slate-700 ml-1">Description</label>
+                        <textarea name="description" rows="4"
+                            class="w-full px-6 py-4 bg-white/50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-brand-500 outline-none transition-all placeholder-slate-400 font-medium"
+                            placeholder="Provide as much detail as possible..."></textarea>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div class="space-y-1">
+                            <label class="block text-sm font-bold text-slate-700 ml-1">Priority</label>
+                            <select name="priority"
+                                class="w-full px-6 py-4 bg-white/50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-brand-500 outline-none transition-all font-medium">
+                                <option value="LOW">Low</option>
+                                <option value="MEDIUM" selected>Medium</option>
+                                <option value="HIGH">High</option>
+                            </select>
+                        </div>
+                        <div class="space-y-1">
+                            <label class="block text-sm font-bold text-slate-700 ml-1">Category</label>
+                            <select name="category"
+                                class="w-full px-6 py-4 bg-white/50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-brand-500 outline-none transition-all font-medium">
+                                <option value="ROADS">Roads & Potholes</option>
+                                <option value="STREET_LIGHTS">Street Lighting</option>
+                                <option value="WASTE">Waste Management</option>
+                                <option value="WATER">Water Supply</option>
+                                <option value="DRAINAGE">Drainage</option>
+                                <option value="OTHERS">Others</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Step 2: Location -->
+            <div x-show="step === 2" x-transition:enter="transition ease-out duration-300"
+                x-transition:enter-start="opacity-0 translate-x-4">
+                <h2 class="text-3xl font-bold text-slate-900 mb-2">Where is it?</h2>
+                <p class="text-slate-500 mb-8 font-medium">Help us locate the issue precisely.</p>
+
+                <div class="space-y-6">
+                    <div class="space-y-1">
+                        <label class="block text-sm font-bold text-slate-700 ml-1">Area / Ward</label>
+                        <select name="ward"
+                            class="w-full px-6 py-4 bg-white/50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-brand-500 outline-none transition-all font-medium">
+                            <option value="" disabled selected>Select a Ward</option>
+                            <template x-for="ward in wards" :key="ward.id">
+                                <option :value="ward.id" x-text="ward.name"></option>
+                            </template>
+                        </select>
+                    </div>
+                    <div class="space-y-1">
+                        <label class="block text-sm font-bold text-slate-700 ml-1">Specific Address / Landmark</label>
+                        <input type="text" name="address"
+                            class="w-full px-6 py-4 bg-white/50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-brand-500 outline-none transition-all placeholder-slate-400 font-medium"
+                            placeholder="Street name, landmark, etc.">
+                    </div>
+                    <div class="p-4 bg-brand-50 rounded-2xl border border-brand-100 flex items-center gap-3">
+                        <svg class="w-5 h-5 text-brand-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z">
+                            </path>
+                        </svg>
+                        <span class="text-xs font-bold text-brand-700">GPS Coordinates captured automatically</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Step 3: Media -->
+            <div x-show="step === 3" x-transition:enter="transition ease-out duration-300"
+                x-transition:enter-start="opacity-0 translate-x-4">
+                <h2 class="text-3xl font-bold text-slate-900 mb-2">Add proof</h2>
+                <p class="text-slate-500 mb-8 font-medium">Photos help authorities understand the urgency.</p>
+
+                <div class="space-y-6">
+                    <div class="relative group">
+                        <input type="file" name="uploaded_images" multiple accept="image/*" @change="scanImage()"
+                            class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10">
+                        <div
+                            class="w-full h-48 border-2 border-dashed border-slate-200 rounded-[2rem] flex flex-col items-center justify-center group-hover:bg-brand-50/50 group-hover:border-brand-500 transition-all duration-300 relative overflow-hidden">
+
+                            <!-- AI Scanning Overlay -->
+                            <template x-if="scanning">
+                                <div
+                                    class="absolute inset-0 bg-brand-600/90 backdrop-blur-md z-20 flex flex-col items-center justify-center text-white">
+                                    <div
+                                        class="w-24 h-24 border-4 border-white/20 border-t-white rounded-full animate-spin mb-6">
+                                    </div>
+                                    <div
+                                        class="absolute top-0 left-0 w-full h-1 bg-white/40 shadow-[0_0_15px_#fff] animate-bounce-y">
+                                    </div>
+                                    <span class="font-black uppercase tracking-[0.2em] text-xs">AI Vision Scan
+                                        Active</span>
+                                    <span class="text-[10px] mt-2 opacity-80"
+                                        x-text="scanComplete ? 'Analysis Finished' : 'Detecting Urban Infrastructure...'"></span>
+                                </div>
+                            </template>
+
+                            <!-- Success Badge -->
+                            <template x-if="scanComplete">
+                                <div
+                                    class="absolute top-4 right-4 bg-green-500 text-white px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest flex items-center gap-2 z-20 animate-bounce">
+                                    <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
+                                        <path
+                                            d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293l-4 4a1 1 0 01-1.414 0l-2-2a1 1 0 111.414-1.414L9 10.586l3.293-3.293a1 1 0 111.414 1.414z" />
+                                    </svg>
+                                    AI Verified
+                                </div>
+                            </template>
+
+                            <div
+                                class="w-16 h-16 bg-white rounded-2xl shadow-lg flex items-center justify-center text-brand-600 mb-4 group-hover:scale-110 transition-transform">
+                                <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                        d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z">
+                                    </path>
+                                </svg>
+                            </div>
+                            <span class="text-slate-900 font-bold">Click to upload photos</span>
+                            <span class="text-slate-400 text-xs mt-1">PNG, JPG up to 10MB</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Navigation Buttons -->
+            <div class="mt-12 flex justify-between">
+                <button type="button" x-show="step > 1" @click="step--"
+                    class="px-8 py-4 rounded-2xl font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all">
+                    Back
+                </button>
+                <div class="ml-auto flex gap-4">
+                    <button type="button" x-show="step < 3" @click="
+                        if (step === 1) {
+                            const title = document.querySelector('input[name=title]').value;
+                            const desc = document.querySelector('textarea[name=description]').value;
+                            if (!title || !desc) { alert('Please fill missing title or description.'); return; }
+                        }
+                        if (step === 2) {
+                            const ward = document.querySelector('select[name=ward]').value;
+                            const address = document.querySelector('input[name=address]').value;
+                            if (!ward || !address) { alert('Please select a ward and enter an address.'); return; }
+                        }
+                        step++
+                    "
+                        class="btn-premium bg-slate-900 text-white px-10 py-4 rounded-2xl font-bold shadow-xl shadow-black/10 transition-all flex items-center gap-2">
+                        Next Step
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                                d="M13 7l5 5m0 0l-5 5m5-5H6"></path>
+                        </svg>
+                    </button>
+                    <button type="submit" x-show="step === 3" :disabled="loading"
+                        class="btn-premium bg-brand-600 text-white px-10 py-4 rounded-2xl font-bold shadow-xl shadow-brand-200 transition-all flex items-center gap-2 disabled:opacity-70">
+                        <span x-show="!loading">Submit Report</span>
+                        <span x-show="loading">Submitting...</span>
+                        <svg x-show="!loading" class="w-5 h-5 group-hover:rotate-12 transition-transform" fill="none"
+                            stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                                d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

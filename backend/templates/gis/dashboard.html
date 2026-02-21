@@ -1,0 +1,658 @@
+{% extends 'base.html' %}
+
+{% block title %}Geo-Spatial Intelligence - WardPulse{% endblock %}
+
+{% block content %}
+<div class="h-screen flex overflow-hidden bg-slate-100" x-data="gisDashboard()" x-init="init()">
+    <!-- Sidebar Filters -->
+    <div class="w-96 glass-dark border-r border-slate-800 p-8 flex flex-col h-full z-20">
+        <div class="mb-10">
+            <span class="text-[10px] font-black uppercase tracking-[.4em] text-brand-400">Intelligence Unit</span>
+            <h2 class="text-3xl font-black text-white mt-2">Spatial <br><span class="text-brand-500">Analytics.</span>
+            </h2>
+        </div>
+
+        <div class="space-y-8 flex-1 overflow-y-auto pr-2 custom-scrollbar">
+            <!-- Layers Toggle -->
+            <div>
+                <label class="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-4 block">Map
+                    Layers</label>
+                <div class="space-y-3">
+                    <template x-for="layer in layers">
+                        <label
+                            class="flex items-center justify-between p-4 rounded-2xl bg-slate-800/40 border border-slate-700 hover:border-brand-500/50 transition-all cursor-pointer group">
+                            <span class="text-sm font-bold text-slate-300 group-hover:text-white"
+                                x-text="layer.name"></span>
+                            <div class="relative inline-flex items-center h-6 rounded-full w-11 transition-colors focus:outline-none"
+                                :class="layer.active ? 'bg-brand-600' : 'bg-slate-700'" @click="toggleLayer(layer)">
+                                <span
+                                    class="inline-block w-4 h-4 transform bg-white rounded-full transition-transform translate-x-1"
+                                    :class="layer.active ? 'translate-x-6' : 'translate-x-1'"></span>
+                            </div>
+                        </label>
+                    </template>
+                </div>
+            </div>
+
+            <!-- Heatmap Intensity -->
+            <div x-show="layers.find(l => l.id === 'heatmap').active">
+                <label class="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-4 block">Heatmap
+                    Intensity</label>
+                <input type="range"
+                    class="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-brand-500"
+                    x-model="heatmapIntensity" @input="updateHeatmap()">
+            </div>
+
+            <!-- Analysis Tools -->
+            <div>
+                <label class="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-4 block">Spatial
+                    Tools</label>
+                <div class="grid grid-cols-2 gap-3">
+                    <button @click="locateUser()"
+                        :class="isFollowing ? 'bg-brand-600 text-white border-brand-400 shadow-[0_0_15px_rgba(99,102,241,0.5)]' : 'bg-slate-800 border-slate-700 text-slate-400'"
+                        class="p-4 rounded-2xl border hover:text-white hover:border-brand-500 transition-all text-xs font-black uppercase tracking-widest flex items-center justify-center gap-2">
+                        <svg class="w-3 h-3" :class="isFollowing ? 'animate-pulse' : ''" fill="none"
+                            stroke="currentColor" viewBox="0 0 24 24">
+                            <path
+                                d="M12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm8.94 3c-.46-4.17-3.77-7.48-7.94-7.94V1h-2v2.06C6.83 3.52 3.52 6.83 3.06 11H1v2h2.06c.46 4.17 3.77 7.48 7.94 7.94V23h2v-2.06c4.17-.46 7.48-3.77 7.94-7.94H23v-2h-2.06zM12 19c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"
+                                fill="currentColor" />
+                        </svg>
+                        <span x-text="isFollowing ? 'Live: Tracking' : 'Locate Me'"></span>
+                    </button>
+                    <button
+                        class="p-4 rounded-2xl bg-slate-800 border border-slate-700 text-slate-400 hover:text-white hover:border-brand-500 transition-all text-xs font-black uppercase tracking-widest">
+                        Polygon Select
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- KPI Summary -->
+        <div class="mt-10 p-6 rounded-3xl bg-brand-600/10 border border-brand-500/20">
+            <div class="text-[10px] font-black uppercase tracking-widest text-brand-400 mb-2">Ward Integrity</div>
+            <div class="text-3xl font-black text-white" x-text="integrityScore + '%'"></div>
+            <div class="mt-4 h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
+                <div class="h-full bg-brand-500 transition-all duration-1000" :style="'width: ' + integrityScore + '%'">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Map Container -->
+    <div class="flex-1 relative">
+        <div id="gis-map" class="absolute inset-0 z-0"></div>
+
+        <!-- Floating Analytics Panel (Right) -->
+        <div class="absolute top-12 right-12 z-10 space-y-6 max-w-[320px]">
+            <div class="glass p-8 rounded-[2.5rem] border border-white/40 shadow-2xl relative overflow-hidden group">
+                <div
+                    class="absolute top-0 right-0 w-24 h-24 bg-brand-500/10 rounded-full blur-2xl group-hover:bg-brand-500/20 transition-all">
+                </div>
+                <div class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Live Issues</div>
+                <div class="text-5xl font-black text-slate-900 tracking-tighter" x-text="issueCount">0</div>
+            </div>
+
+            <!-- Spatial Alert Hub -->
+            <div
+                class="glass p-8 rounded-[3rem] border border-white/40 shadow-2xl bg-white/20 backdrop-blur-3xl min-w-[280px]">
+                <h4
+                    class="text-xs font-black uppercase tracking-[0.3em] text-slate-500 mb-6 flex items-center justify-between">
+                    Spatial Alerts
+                    <span class="w-2 h-2 bg-red-500 rounded-full animate-ping"></span>
+                </h4>
+                <div class="space-y-6">
+                    <template x-for="alert in [
+                        { loc: 'Central Ward', type: 'Grid Leak', time: '2m' },
+                        { loc: 'Outer Edge', type: 'Sensor Sync', time: '14m' },
+                        { loc: 'North Node', type: 'Pressure Opt', time: '1h' }
+                    ]">
+                        <div
+                            class="flex items-start gap-4 p-3 rounded-2xl hover:bg-white/40 transition-all cursor-pointer border border-transparent hover:border-white/60">
+                            <div class="w-2 h-10 bg-slate-200 rounded-full flex-shrink-0"
+                                :class="alert.type.includes('Leak') ? 'bg-red-500' : 'bg-brand-500'"></div>
+                            <div>
+                                <div class="text-[10px] font-black text-slate-400 uppercase tracking-widest"
+                                    x-text="alert.loc + ' • ' + alert.time"></div>
+                                <div class="text-sm font-bold text-slate-900 mt-1" x-text="alert.type"></div>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+                <button
+                    class="w-full mt-8 p-4 rounded-2xl bg-slate-900 text-white font-black text-[10px] uppercase tracking-widest flex items-center justify-center gap-3 hover:bg-brand-600 transition-all">
+                    System Override
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path d="M13 10V3L4 14h7v7l9-11h-7z" stroke-width="2" />
+                    </svg>
+                </button>
+            </div>
+
+            <div class="glass p-8 rounded-[2.5rem] border border-white/40 shadow-2xl bg-white/40 group">
+                <div class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Infrastructure Load
+                </div>
+                <div class="flex items-end justify-between">
+                    <div class="text-2xl font-black text-emerald-600 tracking-tight">Optimized Node</div>
+                    <div class="text-[10px] font-bold text-slate-400">92% EFFICIENCY</div>
+                </div>
+                <!-- Mini Load Bar -->
+                <div class="mt-4 h-1 w-full bg-white/30 rounded-full overflow-hidden">
+                    <div class="h-full bg-emerald-500" style="width: 92%"></div>
+                </div>
+            </div>
+
+            <!-- New Intelligence Feature: Authority Impact Matrix -->
+            <div
+                class="glass p-8 rounded-[2.5rem] border border-white/40 shadow-2xl bg-white/10 backdrop-blur-md overflow-hidden relative group">
+                <div class="absolute -top-12 -left-12 w-24 h-24 bg-brand-500/10 rounded-full blur-2xl"></div>
+                <h5 class="text-[9px] font-black uppercase tracking-[0.2em] text-slate-500 mb-6 flex justify-between">
+                    Impact Matrix (Risk vs Scale)
+                    <span class="text-brand-600">ALPHA V1.2</span>
+                </h5>
+                <div class="relative w-full aspect-square border-l-2 border-b-2 border-slate-200/50 mb-4">
+                    <!-- Matrix Grid Labels -->
+                    <div
+                        class="absolute -left-6 top-0 h-full flex flex-col justify-between text-[8px] font-black text-slate-400">
+                        <span>CRITICAL</span>
+                        <span>NOMINAL</span>
+                    </div>
+                    <div
+                        class="absolute left-0 -bottom-6 w-full flex justify-between text-[8px] font-black text-slate-400">
+                        <span>MICRO</span>
+                        <span>MACRO</span>
+                    </div>
+
+                    <!-- Matrix Nodes (SVG) -->
+                    <svg class="w-full h-full p-2 overflow-visible">
+                        <!-- Simulated Hotspots -->
+                        <circle cx="80%" cy="20%" r="6" fill="#ef4444" class="animate-pulse shadow-lg"></circle>
+                        <circle cx="45%" cy="35%" r="4" fill="#f59e0b"></circle>
+                        <circle cx="20%" cy="75%" r="3" fill="#0ea5e9"></circle>
+                        <circle cx="60%" cy="60%" r="5" fill="#f59e0b" class="opacity-80"></circle>
+
+                        <!-- Connection Lines -->
+                        <path d="M 80% 20% L 45% 35% L 60% 60%" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="4"
+                            fill="none"></path>
+                    </svg>
+                </div>
+                <p class="text-[9px] font-medium text-slate-500 leading-tight">
+                    Predictive analysis suggests shifting resources to <span class="text-slate-900 font-bold">Cluster
+                        #411</span> to mitigate systemic failure.
+                </p>
+            </div>
+
+            <!-- New Intelligence Feature: Spatial Conflict HUD -->
+            <div class="glass p-8 rounded-[2.5rem] border border-white/40 shadow-2xl bg-white/10 backdrop-blur-md"
+                x-show="layers.find(l => l.id === 'infra').active">
+                <h5 class="text-[9px] font-black uppercase tracking-[0.2em] text-amber-500 mb-4">Conflict Detected</h5>
+                <div class="flex items-center gap-4">
+                    <div class="w-12 h-12 rounded-2xl bg-amber-500/20 flex items-center justify-center text-amber-600">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path
+                                d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+                                stroke-width="2.5" />
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="text-sm font-black text-slate-900">Cluster #411</div>
+                        <div class="text-[10px] font-bold text-slate-500">3 Reports • 50m Radius</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Intelligence Directives Log (Bottom) -->
+    <div
+        class="absolute bottom-6 left-1/2 -translate-x-1/2 z-10 w-[600px] h-20 glass pointer-events-auto rounded-[1.5rem] border border-white/20 overflow-hidden flex items-center px-10 gap-8">
+        <div class="flex items-center gap-3 shrink-0">
+            <span class="w-2 h-2 bg-brand-500 rounded-full animate-pulse"></span>
+            <span class="text-[9px] font-black uppercase tracking-[0.3em] text-slate-500">Live Intel Log</span>
+        </div>
+        <div class="flex-1 overflow-hidden relative">
+            <div class="flex flex-col animate-scroll-vertical">
+                <span class="text-xs font-bold text-slate-900 block py-1">DIRECTIVE: Sector 4 optimization sequence
+                    initiated.</span>
+                <span class="text-xs font-bold text-slate-900 block py-1">SIGNAL: Workforce unit #A14 arrived at
+                    coordinate [12.97, 77.59].</span>
+                <span class="text-xs font-bold text-slate-900 block py-1">ANALYSIS: Potential grid failure predicted at
+                    North Node.</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    @keyframes scroll-vertical {
+        0% {
+            transform: translateY(0);
+        }
+
+        33% {
+            transform: translateY(-20px);
+        }
+
+        66% {
+            transform: translateY(-40px);
+        }
+
+        100% {
+            transform: translateY(0);
+        }
+    }
+
+    .animate-scroll-vertical {
+        animation: scroll-vertical 12s infinite ease-in-out;
+    }
+</style>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.heat/dist/leaflet-heat.js"></script>
+
+<style>
+    .glass-dark {
+        background: rgba(15, 23, 42, 0.95);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+    }
+
+    .custom-scrollbar::-webkit-scrollbar {
+        width: 4px;
+    }
+
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+        background: rgba(99, 102, 241, 0.3);
+        border-radius: 10px;
+    }
+
+    /* Red Circle Marker Style (High Severity) */
+    .issue-circle-marker {
+        background: #ef4444;
+        width: 14px !important;
+        height: 14px !important;
+        border-radius: 50%;
+        box-shadow: 0 0 10px rgba(239, 68, 68, 0.8);
+        border: 2px solid white;
+        animation: pulse-circle-red 2s infinite ease-out;
+    }
+
+    /* Yellow Circle Marker Style (Moderate Severity) */
+    .issue-circle-moderate {
+        background: #f59e0b;
+        width: 12px !important;
+        height: 12px !important;
+        border-radius: 50%;
+        box-shadow: 0 0 8px rgba(245, 158, 11, 0.6);
+        border: 2px solid white;
+        opacity: 0.9;
+    }
+
+    /* Green/Blue Circle Marker Style (Low/Completed) */
+    .issue-circle-low {
+        background: #3b82f6;
+        width: 10px !important;
+        height: 10px !important;
+        border-radius: 50%;
+        box-shadow: 0 0 6px rgba(59, 130, 246, 0.5);
+        border: 2px solid white;
+        opacity: 0.8;
+    }
+
+    /* Workforce Marker (Green Dot) */
+    .workforce-marker {
+        background: #10b981;
+        width: 10px !important;
+        height: 10px !important;
+        border-radius: 50%;
+        border: 2px solid white;
+        box-shadow: 0 0 10px rgba(16, 185, 129, 0.8);
+    }
+
+    /* Zenith User Location Marker - Google Maps Style */
+    .user-location-marker {
+        background: #3b82f6;
+        /* Blue 500 */
+        width: 16px !important;
+        height: 16px !important;
+        border-radius: 50%;
+        border: 3px solid white;
+        box-shadow: 0 0 6px rgba(0, 0, 0, 0.4);
+        position: relative;
+    }
+
+    .user-location-marker::after {
+        content: "";
+        position: absolute;
+        top: -6px;
+        left: -6px;
+        right: -6px;
+        bottom: -6px;
+        background: rgba(59, 130, 246, 0.4);
+        border-radius: 50%;
+        animation: user-pulse 2s infinite ease-out;
+        z-index: -1;
+    }
+
+    @keyframes user-pulse {
+        0% {
+            transform: scale(0.5);
+            opacity: 1;
+        }
+
+        100% {
+            transform: scale(2.5);
+            opacity: 0;
+        }
+    }
+
+    @keyframes pulse-circle-red {
+        0% {
+            transform: scale(0.8);
+            box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+        }
+
+        70% {
+            transform: scale(1);
+            box-shadow: 0 0 0 10px rgba(239, 68, 68, 0);
+        }
+
+        100% {
+            transform: scale(0.8);
+            box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+        }
+    }
+</style>
+
+<script>
+    function gisDashboard() {
+        return {
+            map: null,
+            layers: [
+                { id: 'wards', name: 'Ward Boundaries', active: true },
+                { id: 'issues', name: 'Reported Issues', active: true },
+                { id: 'workforce', name: 'Active Workforce', active: false },
+                { id: 'heatmap', name: 'Risk Analytics', active: false },
+                { id: 'infra', name: 'Grid Integrity', active: false }
+            ],
+            heatmapIntensity: 50,
+            integrityScore: 82,
+            issueCount: 0,
+            issuesList: [],
+            workforceGroup: null,
+            heatmapLayer: null,
+            userMarker: null,
+            userAccuracy: null,
+            watchId: null,
+            isFollowing: false,
+
+            init() {
+                this.map = L.map('gis-map', {
+                    zoomControl: false,
+                    attributionControl: false
+                }).setView([19.2317, 72.8464], 13); // Default to Borivali/Mumbai
+
+                L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png').addTo(this.map);
+
+                this.loadWardData();
+                this.loadIssueData();
+                this.locateUser(true); // Initial location attempt (silent)
+
+                // Zenith: Initial Integrity Drop Alert Simulation
+                setTimeout(() => {
+                    this.integrityScore = 78;
+                    this.addIntelLog("WARNING: Integrity drop detected in North Sector.");
+                }, 5000);
+            },
+
+            wardData: null,
+            wardLayer: null,
+            simOffsetLat: 0,
+            simOffsetLng: 0,
+
+            loadWardData() {
+                zenithFetch('/api/gis/wards/')
+                    .then(r => r.json())
+                    .then(data => {
+                        this.wardData = data;
+                        this.renderWardLayer();
+                    });
+            },
+
+            renderWardLayer() {
+                if (this.wardLayer) this.map.removeLayer(this.wardLayer);
+
+                const shiftedData = JSON.parse(JSON.stringify(this.wardData));
+                if (this.simOffsetLat !== 0) {
+                    shiftedData.features.forEach(f => {
+                        if (f.geometry && f.geometry.type === "Polygon") {
+                            f.geometry.coordinates[0].forEach(coord => {
+                                coord[0] += this.simOffsetLng;
+                                coord[1] += this.simOffsetLat;
+                            });
+                        }
+                    });
+                }
+
+                this.wardLayer = L.geoJSON(shiftedData, {
+                    style: { color: '#6366f1', weight: 2, fillOpacity: 0.1, fillContinuous: true },
+                    onEachFeature: (feature, layer) => {
+                        layer.bindTooltip(feature.properties.name, { sticky: true });
+                    }
+                }).addTo(this.map);
+            },
+
+            issuesData: null,
+            issuesGroup: null,
+
+            loadIssueData() {
+                zenithFetch('/api/gis/gis_issues/')
+                    .then(r => r.json())
+                    .then(data => {
+                        this.issuesData = data;
+                        this.issueCount = data.features.length;
+                        this.renderIssueMarkers();
+                    });
+            },
+
+            renderIssueMarkers() {
+                if (this.issuesGroup) this.map.removeLayer(this.issuesGroup);
+                this.issuesGroup = L.featureGroup();
+
+                const shiftedData = JSON.parse(JSON.stringify(this.issuesData));
+                if (this.simOffsetLat !== 0) {
+                    shiftedData.features.forEach(f => {
+                        f.geometry.coordinates[0] += this.simOffsetLng;
+                        f.geometry.coordinates[1] += this.simOffsetLat;
+                    });
+                }
+                this.issuesList = shiftedData.features; // Update for heatmaps/workforce
+
+                L.geoJSON(shiftedData, {
+                    pointToLayer: (feature, latlng) => {
+                        const sev = feature.properties.severity || 'LOW';
+                        const className = sev === 'HIGH' || sev === 'CRITICAL' ? 'issue-circle-marker' :
+                            (sev === 'MEDIUM' || sev === 'MODERATE' ? 'issue-circle-moderate' : 'issue-circle-low');
+
+                        const size = sev === 'HIGH' ? 14 : (sev === 'MEDIUM' ? 12 : 10);
+                        const icon = L.divIcon({
+                            className: className,
+                            iconSize: [size, size],
+                            iconAnchor: [size / 2, size / 2]
+                        });
+                        const marker = L.marker(latlng, { icon: icon });
+                        marker.addTo(this.issuesGroup);
+                        return marker;
+                    },
+                    onEachFeature: (feature, layer) => {
+                        const sevColor = feature.properties.severity === 'HIGH' ? 'text-red-500' : 'text-amber-500';
+                        layer.bindPopup(`
+                            <div class="p-4 min-w-[200px]">
+                                <h3 class="font-black text-slate-900 text-base">${feature.properties.title}</h3>
+                                <p class="text-[10px] text-slate-400 uppercase font-black tracking-widest mt-1">${feature.properties.category}</p>
+                                <div class="mt-4 flex items-center justify-between">
+                                    <div class="text-[9px] font-black uppercase tracking-widest ${sevColor}">
+                                        SEVERITY: ${feature.properties.severity}
+                                    </div>
+                                    <span class="text-[9px] font-bold text-slate-400">${new Date().toLocaleDateString()}</span>
+                                </div>
+                                <div class="mt-6 pt-4 border-t border-slate-100 flex gap-2">
+                                    <button class="flex-1 bg-slate-900 text-white text-[9px] font-black uppercase tracking-widest py-2 rounded-lg hover:bg-brand-600 transition-all">
+                                        Dispatch Unit
+                                    </button>
+                                </div>
+                            </div>
+                        `, { className: 'zenith-popup', minWidth: 220 });
+                    }
+                }).addTo(this.map);
+
+                if (shiftedData.features.length > 0) {
+                    this.map.fitBounds(this.issuesGroup.getBounds(), { padding: [50, 50], maxZoom: 15 });
+                }
+            },
+
+            loadWorkforce() {
+                this.workforceGroup = L.layerGroup();
+                // Dynamically offset from actual issues to simulate active workforce nearby
+                const locations = this.issuesList.slice(0, 5).map(f => {
+                    return [
+                        f.geometry.coordinates[1] + (Math.random() - 0.5) * 0.005,
+                        f.geometry.coordinates[0] + (Math.random() - 0.5) * 0.005
+                    ];
+                });
+                locations.forEach(loc => {
+                    const icon = L.divIcon({ className: 'workforce-marker', iconSize: [10, 10] });
+                    L.marker(loc, { icon: icon }).bindTooltip("Workforce Unit Active", { permanent: false }).addTo(this.workforceGroup);
+                });
+            },
+
+            toggleLayer(layer) {
+                layer.active = !layer.active;
+                if (layer.id === 'workforce') {
+                    if (!this.workforceGroup) this.loadWorkforce();
+                    layer.active ? this.workforceGroup.addTo(this.map) : this.map.removeLayer(this.workforceGroup);
+                }
+                if (layer.id === 'heatmap') {
+                    this.updateHeatmap(layer.active);
+                }
+                if (layer.id === 'issues') {
+                    // Marker group logic would go here if we used a group for issues
+                }
+            },
+
+            addIntelLog(msg) {
+                const log = document.querySelector('.animate-scroll-vertical');
+                if (log) {
+                    const span = document.createElement('span');
+                    span.className = 'text-xs font-black text-brand-600 block py-1';
+                    span.innerText = "ZENITH: " + msg;
+                    log.prepend(span);
+                }
+            },
+
+            updateHeatmap(active) {
+                if (active) {
+                    // Dynamically map actual issue coordinates for heatmaps
+                    const points = this.issuesList.map(f => [f.geometry.coordinates[1], f.geometry.coordinates[0], 1.0]);
+
+                    // Add micro-dispersion to simulate depth around focal areas
+                    this.issuesList.forEach(f => {
+                        points.push([f.geometry.coordinates[1] + 0.001, f.geometry.coordinates[0] + 0.001, 0.8]);
+                        points.push([f.geometry.coordinates[1] - 0.001, f.geometry.coordinates[0] - 0.001, 1.2]);
+                    });
+
+                    // Simulate 3D by adding multiple layers with different blurs
+                    this.heatmapLayer = L.heatLayer(points, {
+                        radius: 35,
+                        blur: 25,
+                        maxZoom: 17,
+                        gradient: { 0.4: 'blue', 0.65: 'lime', 1: 'yellow' }
+                    }).addTo(this.map);
+
+                    // Secondary high-intensity layer for "depth"
+                    const hotPoints = points.filter(p => p[2] > 1);
+                    L.heatLayer(hotPoints, { radius: 15, blur: 10, gradient: { 1: 'red' } }).addTo(this.map);
+
+                    this.addIntelLog("3D MAPPING: Depth layers generated for high-density clusters.");
+                } else if (this.heatmapLayer) {
+                    this.map.removeLayer(this.heatmapLayer);
+                }
+            },
+
+            locateUser(silent = false) {
+                if (!navigator.geolocation) {
+                    if (!silent) this.addIntelLog("ERROR: Geolocation not supported by browser.");
+                    return;
+                }
+
+                if (this.watchId) {
+                    navigator.geolocation.clearWatch(this.watchId);
+                    this.watchId = null;
+                }
+
+                // If user clicks, they want to follow
+                if (!silent) {
+                    this.isFollowing = !this.isFollowing;
+                    if (this.isFollowing) {
+                        this.addIntelLog("SYNC: Live tracking enabled. Following movement.");
+                    } else {
+                        this.addIntelLog("SYNC: Live tracking paused. Manual navigation mode.");
+                    }
+                }
+
+                this.watchId = navigator.geolocation.watchPosition(
+                    (pos) => {
+                        const { latitude, longitude, accuracy } = pos.coords;
+
+                        // Dynamically shift the Borivali dataset to the user's physical location for demonstration
+                        if (this.simOffsetLat === 0) {
+                            this.simOffsetLat = latitude - 19.2317;
+                            this.simOffsetLng = longitude - 72.8464;
+                            this.addIntelLog("SIMULATION ALIGNED: Geospatial datasets shifted to live node coordinates.");
+                            this.renderWardLayer();
+                            this.renderIssueMarkers();
+                        }
+
+                        this.updateUserMarker(latitude, longitude, accuracy || 50);
+                        if (this.isFollowing || !silent) {
+                            this.map.panTo([latitude, longitude], { animate: true, duration: 1 });
+                            if (!silent) this.addIntelLog("SYNC: Live coordinate update received.");
+                        }
+                    },
+                    (err) => {
+                        if (!silent) this.addIntelLog("ERROR: Unable to retrieve live stream. Permissions required.");
+                    },
+                    { enableHighAccuracy: true, maximumAge: 1000, timeout: 5000 }
+                );
+            },
+
+            updateUserMarker(lat, lng, accuracy) {
+                if (this.userMarker) {
+                    this.userMarker.setLatLng([lat, lng]);
+                    if (this.userAccuracy) {
+                        this.userAccuracy.setLatLng([lat, lng]);
+                        this.userAccuracy.setRadius(accuracy);
+                    }
+                } else {
+                    const icon = L.divIcon({ className: 'user-location-marker', iconSize: [16, 16], iconAnchor: [8, 8] });
+
+                    // Google Maps Style Accuracy Circle
+                    this.userAccuracy = L.circle([lat, lng], {
+                        radius: accuracy,
+                        color: '#3b82f6',
+                        fillColor: '#3b82f6',
+                        fillOpacity: 0.15,
+                        weight: 1,
+                        interactive: false
+                    }).addTo(this.map);
+
+                    this.userMarker = L.marker([lat, lng], { icon: icon, zIndexOffset: 1000 })
+                        .bindTooltip("You", { permanent: false, direction: 'top' })
+                        .addTo(this.map);
+
+                    this.addIntelLog("NODE: Secure user-link established. Accuracy: ±" + Math.round(accuracy) + "m");
+                }
+            }
+        }
+    }
+</script>
+{% endblock %}

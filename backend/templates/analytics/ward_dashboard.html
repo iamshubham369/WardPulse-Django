@@ -1,0 +1,632 @@
+{% extends 'base.html' %}
+
+{% block title %}Ward Performance - WardPulse{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto py-10 px-4" x-data="{ 
+    data: null,
+    loading: true,
+    contractors: [],
+    showAssignModal: false,
+    showRateModal: false,
+    selectedIssue: null,
+    ratingScore: 5,
+    ratingFeedback: '',
+
+    async fetchPerformance() {
+        try {
+            const res = await zenithFetch('/api/analytics/ward/performance/');
+            if (res.ok) {
+                this.data = await res.json();
+            }
+        } catch (e) { console.error(e); }
+        this.loading = false;
+    },
+
+    async fetchContractors() {
+        try {
+            const res = await zenithFetch('/api/core/contractors/');
+            if (res.ok) {
+                this.contractors = await res.json();
+            }
+        } catch (e) { console.error(e); }
+    },
+
+    async assignContractor(contractorId) {
+        try {
+            const res = await zenithFetch(`/api/issues/${this.selectedIssue.id}/assign/`, {
+                method: 'POST',
+                body: JSON.stringify({ contractor_id: contractorId })
+            });
+            if (res.ok) {
+                this.showAssignModal = false;
+                await this.fetchPerformance();
+            }
+        } catch (e) { console.error(e); }
+    },
+
+    async submitRating() {
+        try {
+            const res = await zenithFetch(`/api/issues/${this.selectedIssue.id}/rate/`, {
+                method: 'POST',
+                body: JSON.stringify({ score: this.ratingScore, feedback: this.ratingFeedback })
+            });
+            if (res.ok) {
+                this.showRateModal = false;
+                this.ratingScore = 5;
+                this.ratingFeedback = '';
+                await this.fetchPerformance();
+            }
+        } catch (e) { console.error(e); }
+    },
+
+    showProjectModal: false,
+    selectedProject: null,
+    async updateProject(e) {
+        e.preventDefault();
+        const formData = new FormData(e.target);
+        const data = Object.fromEntries(formData.entries());
+        try {
+            const res = await zenithFetch(`/api/projects/${this.selectedProject.id}/`, {
+                method: 'PATCH',
+                body: JSON.stringify(data)
+            });
+            if (res.ok) {
+                this.showProjectModal = false;
+                await this.fetchPerformance();
+            } else {
+                alert('Update failed');
+            }
+        } catch (e) { console.error(e); }
+    }
+}" x-init="fetchPerformance(); fetchContractors()">
+
+    <div class="mb-12">
+        <span
+            class="text-xs font-black uppercase tracking-widest text-brand-600 bg-brand-50 px-3 py-1 rounded-lg">Authority
+            Hub</span>
+        <h1 class="text-4xl font-black text-slate-900 mt-4 tracking-tight">Performance <span class="text-brand-600"
+                x-text="data ? data.ward_name : 'Dashboard'"></span></h1>
+        <p class="text-slate-500 font-medium">Real-time resolution metrics for your assigned ward.</p>
+    </div>
+
+    <!-- Ward Stats Grid -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6 mb-12">
+        <template x-if="data">
+            <div class="glass p-6 rounded-3xl border border-white/40 shadow-xl">
+                <div class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Total Reported</div>
+                <div class="text-4xl font-black text-slate-900" x-text="data.total_issues"></div>
+            </div>
+        </template>
+        <template x-if="data">
+            <div class="glass p-6 rounded-3xl border border-white/40 shadow-xl border-l-4 border-l-blue-500">
+                <div class="text-[10px] font-black uppercase tracking-widest text-blue-600 mb-1">New</div>
+                <div class="text-4xl font-black text-slate-900" x-text="data.new_issues"></div>
+            </div>
+        </template>
+        <template x-if="data">
+            <div class="glass p-6 rounded-3xl border border-white/40 shadow-xl border-l-4 border-l-yellow-500">
+                <div class="text-[10px] font-black uppercase tracking-widest text-yellow-600 mb-1">Pending</div>
+                <div class="text-4xl font-black text-slate-900" x-text="data.pending_issues"></div>
+            </div>
+        </template>
+        <template x-if="data">
+            <div class="glass p-6 rounded-3xl border border-white/40 shadow-xl border-l-4 border-l-purple-500">
+                <div class="text-[10px] font-black uppercase tracking-widest text-purple-600 mb-1">Active</div>
+                <div class="text-4xl font-black text-slate-900" x-text="data.in_progress_issues"></div>
+            </div>
+        </template>
+        <template x-if="data">
+            <div class="glass p-6 rounded-3xl border border-white/40 shadow-xl border-l-4 border-l-green-500">
+                <div class="text-[10px] font-black uppercase tracking-widest text-green-600 mb-1">Resolved</div>
+                <div class="text-4xl font-black text-slate-900" x-text="data.completed_issues"></div>
+            </div>
+        </template>
+    </div>
+
+    <!-- Quick Actions Row -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div
+            class="lg:col-span-2 glass p-10 rounded-[2.5rem] border border-white/40 shadow-2xl relative overflow-hidden">
+            <div class="absolute top-0 right-0 w-64 h-64 bg-brand-500/5 rounded-full blur-3xl"></div>
+            <h3 class="text-2xl font-bold text-slate-900 mb-6 relative z-10">Resolution Efficiency</h3>
+            <div class="flex items-end gap-2 mb-8 relative z-10">
+                <span class="text-6xl font-black text-brand-600"
+                    x-text="data ? Math.round((data.completed_issues/data.total_issues)*100) || 0 : 0"></span>
+                <span class="text-2xl font-black text-slate-400 mb-2">% Completion Rate</span>
+            </div>
+            <div class="w-full bg-slate-100 h-3 rounded-full overflow-hidden relative z-10">
+                <div class="bg-brand-600 h-full transition-all duration-1000"
+                    :style="'width: ' + (data ? (data.completed_issues/data.total_issues)*100 : 0) + '%'"></div>
+            </div>
+        </div>
+
+        <div class="glass p-10 rounded-[2.5rem] border border-white/40 shadow-2xl space-y-6">
+            <h3 class="text-2xl font-bold text-slate-900 mb-4">Authority Tools</h3>
+            <a href="/report/"
+                class="flex items-center justify-between p-4 rounded-2xl bg-slate-50 hover:bg-brand-50 hover:text-brand-600 border border-slate-100 transition-all group">
+                <span class="font-bold">Manual Log Issue</span>
+                <svg class="w-5 h-5 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor"
+                    viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+                </svg>
+            </a>
+            <a href="/"
+                class="flex items-center justify-between p-4 rounded-2xl bg-slate-50 hover:bg-brand-50 hover:text-brand-600 border border-slate-100 transition-all group">
+                <span class="font-bold">View Global Feed</span>
+                <svg class="w-5 h-5 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor"
+                    viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z">
+                    </path>
+                </svg>
+            </a>
+            <a href="/api/analytics/ward/report/" target="_blank"
+                class="flex items-center justify-between p-4 rounded-2xl bg-slate-900 text-white hover:bg-brand-600 transition-all group">
+                <div class="flex flex-col">
+                    <span class="font-bold text-sm">Performance Audit</span>
+                    <span class="text-[9px] font-black uppercase tracking-widest opacity-60">Transparency Report</span>
+                </div>
+                <svg class="w-5 h-5 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor"
+                    viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z">
+                    </path>
+                </svg>
+            </a>
+        </div>
+    </div>
+
+    <!-- Project Control Panel -->
+    <div class="mt-12">
+        <div class="flex items-center justify-between mb-8">
+            <h3 class="text-3xl font-black text-slate-900 tracking-tight">Project <span
+                    class="text-brand-600">Control</span></h3>
+            <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">Manage Timelines &
+                Logistics</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+            <template x-for="project in (data ? data.projects : [])" :key="project.id">
+                <div
+                    class="glass p-8 rounded-[2.5rem] border border-white/40 shadow-xl group hover:border-brand-200 transition-all">
+                    <div class="flex justify-between items-start mb-6">
+                        <span
+                            class="px-3 py-1 bg-brand-50 text-brand-600 rounded-lg text-[10px] font-black uppercase tracking-widest"
+                            x-text="project.category"></span>
+                        <div class="flex gap-2">
+                            <button @click="selectedProject = project; showProjectModal = true"
+                                class="p-2 bg-white rounded-xl shadow-sm hover:bg-brand-600 hover:text-white transition-all">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                        d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                    <h4 class="text-xl font-black text-slate-900 mb-2" x-text="project.title"></h4>
+                    <p class="text-sm text-slate-500 font-medium mb-6 line-clamp-2" x-text="project.description"></p>
+
+                    <div class="space-y-4">
+                        <div
+                            class="flex justify-between text-[10px] font-black uppercase tracking-widest text-slate-400">
+                            <span>Progress</span>
+                            <span class="text-slate-900" x-text="project.progress_percentage + '%'"></span>
+                        </div>
+                        <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+                            <div class="bg-brand-600 h-full transition-all duration-500"
+                                :style="'width: ' + project.progress_percentage + '%'"></div>
+                        </div>
+                    </div>
+                </div>
+            </template>
+        </div>
+    </div>
+
+    <!-- Impact Matrix Peak Feature -->
+    <div class="mt-12">
+        <div class="flex items-center justify-between mb-8">
+            <h3 class="text-3xl font-black text-slate-900 tracking-tight">Impact <span
+                    class="text-brand-600">Matrix</span></h3>
+            <span class="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">Strategic
+                Prioritization</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-8 h-[600px]">
+            <!-- Quadrant 1: Immediate Action -->
+            <div class="glass p-8 rounded-[2.5rem] border border-red-100 bg-red-50/10 flex flex-col">
+                <div class="flex items-center justify-between mb-6">
+                    <span
+                        class="text-xs font-black uppercase text-red-600 tracking-widest bg-red-100 px-3 py-1 rounded-lg">Immediate
+                        Action</span>
+                    <span class="text-[10px] font-bold text-slate-400">High Impact / High Urgency</span>
+                </div>
+                <div class="space-y-4 overflow-y-auto flex-grow pr-2 scrollbar-hide">
+                    <template
+                        x-for="issue in (data ? data.recent_issues.filter(i => i.impact_score > 20 && i.priority === 'HIGH') : [])">
+                        <div
+                            class="p-4 bg-white rounded-2xl border border-red-50 shadow-sm flex items-center justify-between">
+                            <span class="font-bold text-slate-900 text-sm truncate w-2/3" x-text="issue.title"></span>
+                            <span class="text-[10px] font-black bg-red-500 text-white px-2 py-1 rounded"
+                                x-text="issue.impact_score"></span>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+            <!-- Quadrant 2: Strategic Planning -->
+            <div class="glass p-8 rounded-[2.5rem] border border-blue-100 bg-blue-50/10 flex flex-col">
+                <div class="flex items-center justify-between mb-6">
+                    <span
+                        class="text-xs font-black uppercase text-blue-600 tracking-widest bg-blue-100 px-3 py-1 rounded-lg">Strategic
+                        Planning</span>
+                    <span class="text-[10px] font-bold text-slate-400">High Impact / Low Urgency</span>
+                </div>
+                <div class="space-y-4 overflow-y-auto flex-grow pr-2 scrollbar-hide">
+                    <template
+                        x-for="issue in (data ? data.recent_issues.filter(i => i.impact_score > 20 && i.priority !== 'HIGH') : [])">
+                        <div
+                            class="p-4 bg-white rounded-2xl border border-blue-50 shadow-sm flex items-center justify-between">
+                            <span class="font-bold text-slate-900 text-sm truncate w-2/3" x-text="issue.title"></span>
+                            <span class="text-[10px] font-black bg-blue-500 text-white px-2 py-1 rounded"
+                                x-text="issue.impact_score"></span>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+            <!-- Quadrant 3: Quick Wins -->
+            <div class="glass p-8 rounded-[2.5rem] border border-green-100 bg-green-50/10 flex flex-col">
+                <div class="flex items-center justify-between mb-6">
+                    <span
+                        class="text-xs font-black uppercase text-green-600 tracking-widest bg-green-100 px-3 py-1 rounded-lg">Quick
+                        Wins</span>
+                    <span class="text-[10px] font-bold text-slate-400">Low Impact / High Urgency</span>
+                </div>
+                <div class="space-y-4 overflow-y-auto flex-grow pr-2 scrollbar-hide">
+                    <template
+                        x-for="issue in (data ? data.recent_issues.filter(i => i.impact_score <= 20 && i.priority === 'HIGH') : [])">
+                        <div
+                            class="p-4 bg-white rounded-2xl border border-green-50 shadow-sm flex items-center justify-between">
+                            <span class="font-bold text-slate-900 text-sm truncate w-2/3" x-text="issue.title"></span>
+                            <span class="text-[10px] font-black bg-green-500 text-white px-2 py-1 rounded"
+                                x-text="issue.impact_score"></span>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+            <!-- Quadrant 4: Backlog -->
+            <div class="glass p-8 rounded-[2.5rem] border border-slate-200 bg-slate-50 flex flex-col">
+                <div class="flex items-center justify-between mb-6">
+                    <span
+                        class="text-xs font-black uppercase text-slate-500 tracking-widest bg-slate-100 px-3 py-1 rounded-lg">Maintenance
+                        Backlog</span>
+                    <span class="text-[10px] font-bold text-slate-400">Low Impact / Low Urgency</span>
+                </div>
+                <div class="space-y-4 overflow-y-auto flex-grow pr-2 scrollbar-hide">
+                    <template
+                        x-for="issue in (data ? data.recent_issues.filter(i => i.impact_score <= 20 && i.priority !== 'HIGH') : [])">
+                        <div
+                            class="p-4 bg-white rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
+                            <span class="font-bold text-slate-900 text-sm truncate w-2/3" x-text="issue.title"></span>
+                            <span class="text-[10px] font-black bg-slate-400 text-white px-2 py-1 rounded"
+                                x-text="issue.impact_score"></span>
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </div>
+    </div>
+    <!-- Zenith Feature: Authority SLA War Room -->
+    <div class="mt-12">
+        <div class="flex items-center justify-between mb-8">
+            <h3 class="text-3xl font-black text-slate-900 tracking-tight">SLA <span class="text-red-500">War Room</span>
+            </h3>
+            <span class="text-[10px] font-black uppercase tracking-[0.2em] text-red-400 animate-pulse">Critical
+                Resolution Window</span>
+        </div>
+
+        <div class="glass p-1 rounded-[2.5rem] border border-red-100 bg-red-50/5 overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left">
+                    <thead>
+                        <tr class="border-b border-red-100/30">
+                            <th class="px-8 py-6 text-[10px] font-black uppercase tracking-widest text-slate-400">Issue
+                            </th>
+                            <th class="px-8 py-6 text-[10px] font-black uppercase tracking-widest text-slate-400">Time
+                                Elapsed</th>
+                            <th class="px-8 py-6 text-[10px] font-black uppercase tracking-widest text-slate-400">SLA
+                                Status</th>
+                            <th class="px-8 py-6 text-[10px] font-black uppercase tracking-widest text-slate-400">Action
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-red-100/20">
+                        <template
+                            x-for="issue in (data ? data.recent_issues.filter(i => i.status !== 'COMPLETED').slice(0, 3) : [])">
+                            <tr class="hover:bg-red-50/20 transition-colors">
+                                <td class="px-8 py-6">
+                                    <div class="font-bold text-slate-900" x-text="issue.title"></div>
+                                    <div class="text-[10px] text-slate-400 uppercase font-black"
+                                        x-text="issue.category"></div>
+                                </td>
+                                <td class="px-8 py-6">
+                                    <div class="flex items-center gap-2">
+                                        <div class="w-24 bg-slate-100 h-1.5 rounded-full overflow-hidden">
+                                            <div class="bg-red-500 h-full" style="width: 70%"></div>
+                                        </div>
+                                        <span class="text-xs font-black text-slate-600">4.2 Days</span>
+                                    </div>
+                                </td>
+                                <td class="px-8 py-6">
+                                    <span
+                                        class="px-3 py-1 bg-red-100 text-red-600 rounded-lg text-[10px] font-black uppercase tracking-widest">At
+                                        Risk</span>
+                                </td>
+                                <td class="px-8 py-6">
+                                    <button
+                                        class="text-[10px] font-black uppercase tracking-widest text-brand-600 hover:text-brand-700 underline underline-offset-4">Escalate</button>
+                                </td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="mt-12">
+        <div class="flex items-center justify-between mb-8">
+            <h3 class="text-3xl font-black text-slate-900 tracking-tight">Management <span
+                    class="text-brand-600">Board</span></h3>
+            <span class="text-xs font-black uppercase tracking-widest text-slate-400">Manage Ward Issues</span>
+        </div>
+
+        <div class="grid grid-cols-1 gap-6">
+            <template x-if="loading">
+                <div class="space-y-4">
+                    <div class="h-24 bg-slate-100 animate-pulse rounded-[2rem]"></div>
+                    <div class="h-24 bg-slate-100 animate-pulse rounded-[2rem]"></div>
+                </div>
+            </template>
+
+            <template x-for="issue in (data ? data.recent_issues : [])" :key="issue.id">
+                <div
+                    class="glass p-8 rounded-[2.5rem] border border-white/40 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-8 transition-all hover:shadow-2xl hover:translate-y-[-2px]">
+                    <div class="flex-grow">
+                        <div class="flex items-center gap-3 mb-3">
+                            <span :class="{
+                                'bg-blue-500': issue.status === 'NEW',
+                                'bg-yellow-500': issue.status === 'PENDING',
+                                'bg-purple-500': issue.status === 'IN_PROGRESS',
+                                'bg-green-500': issue.status === 'COMPLETED'
+                            }" class="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest text-white"
+                                x-text="issue.status"></span>
+                            <span class="text-xs font-bold text-slate-400"
+                                x-text="new Date(issue.created_at).toLocaleDateString()"></span>
+                        </div>
+                        <h4 class="text-2xl font-bold text-slate-900 mb-2" x-text="issue.title"></h4>
+                        <p class="text-slate-600 font-medium line-clamp-1" x-text="issue.address"></p>
+                    </div>
+
+                    <div class="flex items-center gap-4 flex-wrap">
+                        <!-- Assign Button -->
+                        <template x-if="issue.status === 'NEW'">
+                            <button @click="selectedIssue = issue; showAssignModal = true"
+                                class="px-6 py-3 bg-brand-600 text-white rounded-xl font-black text-xs uppercase tracking-widest shadow-lg hover:bg-brand-700 transition-all">
+                                Assign Contractor
+                            </button>
+                        </template>
+
+                        <!-- Rate Button -->
+                        <template x-if="issue.status === 'COMPLETED' && !issue.rating">
+                            <button @click="selectedIssue = issue; showRateModal = true"
+                                class="px-6 py-3 bg-green-600 text-white rounded-xl font-black text-xs uppercase tracking-widest shadow-lg hover:bg-green-700 transition-all">
+                                Rate Service
+                            </button>
+                        </template>
+
+                        <!-- Rating Display -->
+                        <template x-if="issue.rating">
+                            <div class="flex items-center gap-2 bg-green-50 px-4 py-2 rounded-xl">
+                                <span class="text-xs font-black text-green-700 uppercase tracking-widest">Rating:</span>
+                                <div class="flex gap-1">
+                                    <template x-for="i in issue.rating.score">
+                                        <svg class="w-3 h-3 text-green-600 fill-current" viewBox="0 0 20 20">
+                                            <path
+                                                d="M10 15l-5.878 3.09 1.123-6.545L.489 6.91l6.572-.955L10 0l2.939 5.955 6.572.955-4.756 4.635 1.123 6.545z" />
+                                        </svg>
+                                    </template>
+                                </div>
+                            </div>
+                        </template>
+
+                        <!-- Status Update -->
+                        <select @change="async (e) => {
+                            const res = await zenithFetch(`/api/issues/${issue.id}/status_update/`, {
+                                method: 'PATCH',
+                                body: JSON.stringify({ status: e.target.value })
+                            });
+                            if (res.ok) fetchPerformance();
+                        }"
+                            class="px-4 py-3 bg-white border border-slate-200 rounded-xl font-bold text-sm outline-none focus:ring-2 focus:ring-brand-500 transition-all">
+                            <option value="NEW" :selected="issue.status === 'NEW'">Set New</option>
+                            <option value="PENDING" :selected="issue.status === 'PENDING'">Set Pending</option>
+                            <option value="IN_PROGRESS" :selected="issue.status === 'IN_PROGRESS'">Set Active</option>
+                            <option value="COMPLETED" :selected="issue.status === 'COMPLETED'">Complete</option>
+                        </select>
+
+                        <!-- Delete button -->
+                        <button @click="async () => {
+                            if (!confirm('Are you sure you want to delete this report?')) return;
+                            const res = await zenithFetch(`/api/issues/${issue.id}/`, {
+                                method: 'DELETE'
+                            });
+                            if (res.ok) fetchPerformance();
+                            else alert('Failed to delete issue');
+                        }"
+                            class="p-4 bg-red-50 text-red-600 rounded-xl hover:bg-red-600 hover:text-white transition-all">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                                    d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16">
+                                </path>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+            </template>
+        </div>
+    </div>
+
+    <!-- Assignment Modal -->
+    <template x-if="showAssignModal">
+        <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm" @click="showAssignModal = false"></div>
+            <div class="glass w-full max-md p-10 rounded-[2.5rem] border border-white/40 shadow-2xl relative z-10">
+                <h3 class="text-3xl font-black text-slate-900 mb-2">Assign <span
+                        class="text-brand-600">Contractor</span></h3>
+                <p class="text-slate-500 font-medium mb-8">Select a qualified contractor to address this issue.</p>
+
+                <div class="space-y-4 max-h-[400px] overflow-y-auto pr-2">
+                    <template x-for="contractor in contractors" :key="contractor.id">
+                        <button @click="assignContractor(contractor.id)"
+                            class="w-full flex items-center justify-between p-5 rounded-2xl bg-slate-50 border border-slate-100 hover:border-brand-600 hover:bg-brand-50 transition-all group">
+                            <div class="flex items-center gap-4">
+                                <div class="w-12 h-12 bg-white rounded-xl flex items-center justify-center font-black text-brand-600"
+                                    x-text="contractor.username[0]"></div>
+                                <div class="text-left">
+                                    <span class="block font-black text-slate-900" x-text="contractor.username"></span>
+                                    <span
+                                        class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Available
+                                        Now</span>
+                                </div>
+                            </div>
+                            <svg class="w-5 h-5 text-slate-300 group-hover:text-brand-600 group-hover:translate-x-1 transition-all"
+                                fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7">
+                                </path>
+                            </svg>
+                        </button>
+                    </template>
+                </div>
+
+                <button @click="showAssignModal = false"
+                    class="w-full mt-8 py-4 font-black text-slate-400 uppercase tracking-widest text-xs hover:text-slate-900 transition-colors">Cancel
+                    Assignment</button>
+            </div>
+        </div>
+    </template>
+
+    <!-- Rating Modal -->
+    <template x-if="showRateModal">
+        <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm" @click="showRateModal = false"></div>
+            <div class="glass w-full max-w-md p-10 rounded-[2.5rem] border border-white/40 shadow-2xl relative z-10">
+                <h3 class="text-3xl font-black text-slate-900 mb-2">Service <span class="text-brand-600">quality</span>
+                </h3>
+                <p class="text-slate-500 font-medium mb-8 text-sm">Please rate the contractor's performance on this
+                    task.</p>
+
+                <div class="flex justify-center gap-4 mb-8">
+                    <template x-for="i in [1,2,3,4,5]">
+                        <button @click="ratingScore = i" class="p-2 transition-transform hover:scale-125">
+                            <svg class="w-10 h-10 transition-colors"
+                                :class="i <= ratingScore ? 'text-brand-500 fill-current' : 'text-slate-200'"
+                                viewBox="0 0 20 20">
+                                <path
+                                    d="M10 15l-5.878 3.09 1.123-6.545L.489 6.91l6.572-.955L10 0l2.939 5.955 6.572.955-4.756 4.635 1.123 6.545z" />
+                            </svg>
+                        </button>
+                    </template>
+                </div>
+
+                <div class="glass p-5 rounded-2xl border border-white/40 shadow-sm mb-8">
+                    <textarea x-model="ratingFeedback" placeholder="Optional performance feedback..."
+                        class="w-full bg-transparent border-none focus:ring-0 text-slate-700 font-medium h-24 placeholder:text-slate-400 text-sm"></textarea>
+                </div>
+
+                <button @click="submitRating()"
+                    class="btn-premium w-full py-5 bg-brand-600 text-white rounded-2xl font-black text-sm uppercase tracking-widest shadow-xl">Submit
+                    Performance Rating</button>
+                <button @click="showRateModal = false"
+                    class="w-full mt-4 py-2 font-black text-slate-400 uppercase tracking-widest text-[10px] hover:text-slate-900 transition-colors">Skip
+                    for now</button>
+            </div>
+        </div>
+    </template>
+
+    <!-- Edit Project Modal -->
+    <template x-if="showProjectModal">
+        <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm" @click="showProjectModal = false"></div>
+            <div
+                class="glass w-full max-w-2xl p-10 rounded-[2.5rem] border border-white/40 shadow-2xl relative z-10 max-h-[90vh] overflow-y-auto">
+                <h3 class="text-3xl font-black text-slate-900 mb-2">Edit <span class="text-brand-600">Project</span>
+                </h3>
+                <p class="text-slate-500 font-medium mb-8">Update project logistics and milestones.</p>
+
+                <form @submit="updateProject" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="md:col-span-2 space-y-2">
+                        <label class="block text-xs font-black uppercase tracking-widest text-slate-400">Project
+                            Title</label>
+                        <input type="text" name="title" :value="selectedProject.title"
+                            class="w-full px-6 py-4 bg-slate-50 border border-slate-100 rounded-2xl focus:ring-2 focus:ring-brand-500 outline-none font-medium">
+                    </div>
+
+                    <div class="md:col-span-2 space-y-2">
+                        <label
+                            class="block text-xs font-black uppercase tracking-widest text-slate-400">Description</label>
+                        <textarea name="description"
+                            class="w-full px-6 py-4 bg-slate-50 border border-slate-100 rounded-2xl focus:ring-2 focus:ring-brand-500 outline-none font-medium h-32"
+                            x-text="selectedProject.description"></textarea>
+                    </div>
+
+                    <div class="space-y-2">
+                        <label class="block text-xs font-black uppercase tracking-widest text-slate-400">Progress
+                            (%)</label>
+                        <input type="number" name="progress_percentage" :value="selectedProject.progress_percentage"
+                            min="0" max="100"
+                            class="w-full px-6 py-4 bg-slate-50 border border-slate-100 rounded-2xl focus:ring-2 focus:ring-brand-500 outline-none font-medium">
+                    </div>
+
+                    <div class="space-y-2">
+                        <label class="block text-xs font-black uppercase tracking-widest text-slate-400">Status</label>
+                        <select name="status"
+                            class="w-full px-6 py-4 bg-slate-50 border border-slate-100 rounded-2xl focus:ring-2 focus:ring-brand-500 outline-none font-medium">
+                            <option value="PLANNED" :selected="selectedProject.status === 'PLANNED'">Planned</option>
+                            <option value="ONGOING" :selected="selectedProject.status === 'ONGOING'">Ongoing</option>
+                            <option value="ON_HOLD" :selected="selectedProject.status === 'ON_HOLD'">On Hold</option>
+                            <option value="COMPLETED" :selected="selectedProject.status === 'COMPLETED'">Completed
+                            </option>
+                        </select>
+                    </div>
+
+                    <div class="space-y-2">
+                        <label class="block text-xs font-black uppercase tracking-widest text-slate-400">Expected End
+                            Date</label>
+                        <input type="date" name="expected_end_date" :value="selectedProject.expected_end_date"
+                            class="w-full px-6 py-4 bg-slate-50 border border-slate-100 rounded-2xl focus:ring-2 focus:ring-brand-500 outline-none font-medium">
+                    </div>
+
+                    <div class="space-y-2">
+                        <label class="block text-xs font-black uppercase tracking-widest text-slate-400">Total
+                            Budget</label>
+                        <input type="number" name="total_budget" :value="selectedProject.total_budget" step="0.01"
+                            class="w-full px-6 py-4 bg-slate-50 border border-slate-100 rounded-2xl focus:ring-2 focus:ring-brand-500 outline-none font-medium">
+                    </div>
+
+                    <div class="md:col-span-2 flex gap-4 mt-4">
+                        <button type="button" @click="showProjectModal = false"
+                            class="flex-1 py-5 bg-slate-100 text-slate-600 rounded-2xl font-black">Cancel</button>
+                        <button type="submit"
+                            class="flex-1 py-5 bg-slate-900 text-white rounded-2xl font-black shadow-xl hover:bg-brand-600 transition-all">Save
+                            Changes</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </template>
+</div>
+{% endblock %}
